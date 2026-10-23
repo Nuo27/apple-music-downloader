@@ -829,8 +829,18 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 502, "获取 Apple token 失败: "+err.Error())
 		return
 	}
+	// 联想下拉不传 limit 保持 12;Enter 搜索结果页传更大值
+	limit := 12
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil {
+		if n < 1 {
+			n = 1
+		} else if n > 30 {
+			n = 30
+		}
+		limit = n
+	}
 	searchURL := "https://amp-api.music.apple.com/v1/catalog/" + cfg.storefront +
-		"/search?term=" + url.QueryEscape(term) + "&types=songs,albums,playlists,artists&limit=12"
+		"/search?term=" + url.QueryEscape(term) + "&types=songs,albums,playlists,artists&limit=" + strconv.Itoa(limit)
 	if cfg.language != "" {
 		searchURL += "&l=" + url.QueryEscape(cfg.language)
 	}
