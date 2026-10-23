@@ -43,15 +43,15 @@ type config struct {
 }
 
 var (
-	cfg       config
-	cfgRaw    []byte
+	cfg        config
+	cfgRaw     []byte
 	configPath string
-	amdlDir   string
-	amdlPath  string
-	webCfg    string
-	listener  net.Listener
+	amdlDir    string
+	amdlPath   string
+	webCfg     string
+	listener   net.Listener
 
-	tokMu sync.Mutex
+	tokMu  sync.Mutex
 	tokVal string
 	tokAt  time.Time
 
@@ -59,24 +59,25 @@ var (
 	jobs     = map[int]*Job{}
 	jobOrder []int
 	jobSeq   int
-	jobQueue = make(chan *Job, 50)
+	// ponytail: 单曲任务一次可入队数百首,缓冲太小会阻塞 handler;指针缓冲内存可忽略,过万再换无界队列
+	jobQueue = make(chan *Job, 10000)
 )
 
 type Job struct {
-	ID      int      `json:"id"`
-	Title   string   `json:"title"`
-	Mode    string   `json:"mode"`
-	URLs    []string `json:"urls"`
-	Status  string   `json:"status"` // queued running done error rate_limited canceled
-	Track   int      `json:"track"`
-	Total   int      `json:"total"`
-	Pct     int      `json:"pct"`
-	Error   string   `json:"error,omitempty"`
-	RetryAt int64    `json:"retryAt,omitempty"`
-	Warn    int      `json:"warn,omitempty"`
-	Results []TrackResult `json:"results,omitempty"`
-	Log     []string `json:"log,omitempty"`
-	LogTotal int     `json:"logTotal"`
+	ID       int           `json:"id"`
+	Title    string        `json:"title"`
+	Mode     string        `json:"mode"`
+	URLs     []string      `json:"urls"`
+	Status   string        `json:"status"` // queued running done error rate_limited canceled
+	Track    int           `json:"track"`
+	Total    int           `json:"total"`
+	Pct      int           `json:"pct"`
+	Error    string        `json:"error,omitempty"`
+	RetryAt  int64         `json:"retryAt,omitempty"`
+	Warn     int           `json:"warn,omitempty"`
+	Results  []TrackResult `json:"results,omitempty"`
+	Log      []string      `json:"log,omitempty"`
+	LogTotal int           `json:"logTotal"`
 
 	cmd             *exec.Cmd
 	lastWasProgress bool // 进度帧原地覆盖上一条,模拟终端 \r 行为
@@ -366,11 +367,11 @@ type Track struct {
 }
 
 type AlbumBrief struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Year   string `json:"year"`
-	Count  int    `json:"count"`
-	Art    string `json:"art"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Year  string `json:"year"`
+	Count int    `json:"count"`
+	Art   string `json:"art"`
 }
 
 type Analysis struct {
@@ -557,7 +558,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 				Art: artURL(js(dig(attrs, "artwork", "url")), 600), Storefront: info.storefront, URL: raw,
 				HiRes: bits > 16, MaxQuality: qualityLabel(rate, bits), Atmos: atmos,
 				Tracks: []Track{{ID: trackId, AlbumID: albId, AlbumName: albName, ArtistID: artId,
-					Title: js(dig(attrs, "name")),
+					Title:  js(dig(attrs, "name")),
 					Artist: js(dig(attrs, "artistName")), DurMs: int(jf(dig(attrs, "durationInMillis")))}},
 			})
 			return
@@ -575,16 +576,16 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		for _, t := range digSlice(v, "data", 0, "relationships", "tracks", "data") {
 			tracks = append(tracks, Track{
 				ID: js(dig(t, "id")), AlbumID: albumId, AlbumName: albumName,
-				Title: js(dig(t, "attributes", "name")),
+				Title:  js(dig(t, "attributes", "name")),
 				Artist: js(dig(t, "attributes", "artistName")),
 				// 专辑接口的内嵌曲目不带 relationships,同名曲目沿用专辑歌手 ID
 				ArtistID: artistIdFor(js(dig(t, "attributes", "artistName")), albumArtist, albumArtistId),
-				TrackNo: int(jf(dig(t, "attributes", "trackNumber"))),
-				DiscNo:  int(jf(dig(t, "attributes", "discNumber"))),
-				DurMs:   int(jf(dig(t, "attributes", "durationInMillis"))),
-				Qual:    traitLabel(digSlice(t, "attributes", "audioTraits")),
-				Art:     artURL(js(dig(t, "attributes", "artwork", "url")), 64),
-				ISRC:    js(dig(t, "attributes", "isrc")),
+				TrackNo:  int(jf(dig(t, "attributes", "trackNumber"))),
+				DiscNo:   int(jf(dig(t, "attributes", "discNumber"))),
+				DurMs:    int(jf(dig(t, "attributes", "durationInMillis"))),
+				Qual:     traitLabel(digSlice(t, "attributes", "audioTraits")),
+				Art:      artURL(js(dig(t, "attributes", "artwork", "url")), 64),
+				ISRC:     js(dig(t, "attributes", "isrc")),
 			})
 		}
 		rate, bits, atmos := 44100, 16, false
@@ -593,8 +594,8 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		}
 		out := Analysis{
 			Type: "album", Title: albumName, Artist: albumArtist, ArtistID: albumArtistId, AlbumID: albumId,
-			Art: artURL(js(dig(attrs, "artwork", "url")), 600),
-			Year: yearOf(js(dig(attrs, "releaseDate"))),
+			Art:   artURL(js(dig(attrs, "artwork", "url")), 600),
+			Year:  yearOf(js(dig(attrs, "releaseDate"))),
 			HiRes: bits > 16, MaxQuality: qualityLabel(rate, bits), Atmos: atmos,
 			Storefront: info.storefront, URL: raw, Tracks: tracks,
 		}
@@ -678,9 +679,9 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			auKeys[js(dig(a, "id"))] = key
 			albums = append(albums, AlbumBrief{
 				ID: js(dig(a, "id")), Title: js(dig(a, "attributes", "name")),
-				Year: yearOf(js(dig(a, "attributes", "releaseDate"))),
+				Year:  yearOf(js(dig(a, "attributes", "releaseDate"))),
 				Count: int(jf(dig(a, "attributes", "trackCount"))),
-				Art: artURL(js(dig(a, "attributes", "artwork", "url")), 300),
+				Art:   artURL(js(dig(a, "attributes", "artwork", "url")), 300),
 			})
 		}
 		// 热门歌曲 = 歌手全部歌曲按热门度排序,翻页取完;
@@ -757,7 +758,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, Analysis{Type: "artist", Title: title,
-			Art: artURL(js(dig(v, "data", 0, "attributes", "artwork", "url")), 1200),
+			Art:        artURL(js(dig(v, "data", 0, "attributes", "artwork", "url")), 1200),
 			Storefront: info.storefront, URL: raw, Albums: albums, Tracks: tops})
 	}
 }
@@ -1006,13 +1007,39 @@ func digSlice(v any, path ...any) []any {
 
 // ---------- 下载任务 ----------
 
+// liveURLLocked 判断 URL 是否已在排队/下载中;调用方需持有 jobsMu
+func liveURLLocked(url string) bool {
+	for _, id := range jobOrder {
+		if j2 := jobs[id]; j2 != nil && (j2.Status == "queued" || j2.Status == "running") &&
+			len(j2.URLs) > 0 && j2.URLs[0] == url {
+			return true
+		}
+	}
+	return false
+}
+
+// newJobLocked 建一个排队中的任务并登记;调用方需持有 jobsMu
+func newJobLocked(mode, title string, urls ...string) *Job {
+	jobSeq++
+	j := &Job{ID: jobSeq, Title: title, Mode: mode, URLs: urls, Status: "queued"}
+	jobs[j.ID] = j
+	jobOrder = append(jobOrder, j.ID)
+	return j
+}
+
 func handleDownload(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Title string   `json:"title"`
 		Mode  string   `json:"mode"`
 		URLs  []string `json:"urls"`
+		// items: 按曲目逐个入队(部分勾选下载);urls: 一个任务跑完整组(整页/单曲/重试/更新)
+		Items []struct {
+			Title string `json:"title"`
+			URL   string `json:"url"`
+		} `json:"items"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.URLs) == 0 {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
+		(len(req.URLs) == 0 && len(req.Items) == 0) {
 		jsonErr(w, 400, "参数错误")
 		return
 	}
@@ -1021,26 +1048,37 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 503, "解密后端未在线,请点击右上角状态灯启动")
 		return
 	}
-	// 同一内容已在排队/下载中则拒绝重复入队
 	jobsMu.Lock()
-	for _, id := range jobOrder {
-		if j2 := jobs[id]; j2 != nil && (j2.Status == "queued" || j2.Status == "running") &&
-			len(j2.URLs) > 0 && j2.URLs[0] == req.URLs[0] {
+	var created []*Job
+	skipped := 0
+	if len(req.Items) > 0 {
+		for _, it := range req.Items {
+			if liveURLLocked(it.URL) {
+				skipped++
+				continue
+			}
+			created = append(created, newJobLocked(req.Mode, it.Title, it.URL))
+		}
+	} else {
+		// 同一内容已在排队/下载中则拒绝重复入队
+		if liveURLLocked(req.URLs[0]) {
 			jobsMu.Unlock()
 			jsonErr(w, 409, "该内容已在下载队列中")
 			return
 		}
+		created = append(created, newJobLocked(req.Mode, req.Title, req.URLs...))
 	}
-	jobsMu.Unlock()
-	jobsMu.Lock()
-	jobSeq++
-	j := &Job{ID: jobSeq, Title: req.Title, Mode: req.Mode, URLs: req.URLs, Status: "queued"}
-	jobs[j.ID] = j
-	jobOrder = append(jobOrder, j.ID)
+	if len(created) == 0 {
+		jobsMu.Unlock()
+		jsonErr(w, 409, "所选内容已在下载队列中")
+		return
+	}
 	saveJobsLocked()
 	jobsMu.Unlock()
-	jobQueue <- j
-	writeJSON(w, map[string]any{"id": j.ID})
+	for _, j := range created {
+		jobQueue <- j
+	}
+	writeJSON(w, map[string]any{"id": created[0].ID, "skipped": skipped})
 }
 
 var (
@@ -1082,18 +1120,47 @@ var (
 
 func worker() {
 	for j := range jobQueue {
-		jobsMu.Lock()
-		skip := j.Status == "canceled"
-		jobsMu.Unlock()
-		if !skip {
-			runJob(j)
+		for {
+			jobsMu.Lock()
+			skip := j.Status == "canceled"
+			jobsMu.Unlock()
+			if !skip {
+				runJob(j)
+			}
+			// 限流的任务等 RetryAt 自动重跑(单曲队列下不处理会连环失败);取消/关停则退出
+			jobsMu.Lock()
+			retry := j.Status == "rate_limited" && !shuttingDown
+			jobsMu.Unlock()
+			if !retry {
+				break
+			}
+			waitRetry(j)
 		}
+	}
+}
+
+// waitRetry 睡到 RetryAt 为止,每 2 秒检查一次取消/关停
+func waitRetry(j *Job) {
+	for {
+		jobsMu.Lock()
+		stop := shuttingDown || j.Status != "rate_limited"
+		due := time.Now().Unix() >= j.RetryAt
+		jobsMu.Unlock()
+		if stop || due {
+			return
+		}
+		time.Sleep(2 * time.Second)
 	}
 }
 
 func runJob(j *Job) {
 	jobsMu.Lock()
 	j.Status = "running"
+	// 自动重跑同一任务前清掉上一轮的计数与结果
+	j.Error, j.Warn, j.RetryAt = "", 0, 0
+	j.Results, j.Track, j.Total, j.Pct = nil, 0, 0, 0
+	j.Log = j.Log[:0]
+	j.lastWasProgress = false
 	saveJobsLocked()
 	jobsMu.Unlock()
 
@@ -1612,7 +1679,7 @@ func handleRestart(w http.ResponseWriter, r *http.Request) {
 	// 新进程必须脱离本进程的 JobObject,否则本进程退出时内核会连带杀掉它
 	cmd := exec.Command(exe)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: 0x01000000 /* CREATE_BREAKAWAY_FROM_JOB */ | 0x08000000 /* CREATE_NO_WINDOW */,
+		CreationFlags: 0x01000000 /* CREATE_BREAKAWAY_FROM_JOB */ | 0x08000000, /* CREATE_NO_WINDOW */
 		HideWindow:    true,
 	}
 	cmd.Start()
@@ -1679,10 +1746,10 @@ type LibAlbum struct {
 	Files []LibFile `json:"files"`
 }
 type LibRoot struct {
-	Name   string      `json:"name"`
-	Dir    string      `json:"dir"`
-	Size   int64       `json:"size"`
-	Albums []LibAlbum  `json:"albums"`
+	Name   string     `json:"name"`
+	Dir    string     `json:"dir"`
+	Size   int64      `json:"size"`
+	Albums []LibAlbum `json:"albums"`
 }
 
 func handleLibrary(w http.ResponseWriter, r *http.Request) {

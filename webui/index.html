@@ -787,15 +787,22 @@ function trackUrl(t) {
 
 async function download() {
   if (!cur) return;
-  let urls;
+  const m = cur.type === 'mv' || cur.type === 'station' ? 'alac' : mode;
+  let body;
   if (['album', 'playlist', 'library-playlist', 'artist'].includes(cur.type)) {
     if (!selected.size) { toast('请至少选择一首', true); return; }
     if (selected.size > 50 && !confirm(`即将下载 ${selected.size} 首,继续?`)) return;
     // 歌手页的 tracks 只是热门歌曲,不能代表整页,不走整页直下
-    if (selected.size === cur.tracks.length && !['library-playlist','artist'].includes(cur.type)) urls = [cur.url];
-    else urls = cur.tracks.filter((_, i) => selected.has(i)).map(trackUrl);
-  } else urls = [cur.url];
-  await post({ title: cur.title, mode: cur.type === 'mv' || cur.type === 'station' ? 'alac' : mode, urls });
+    if (selected.size === cur.tracks.length && !['library-playlist','artist'].includes(cur.type)) {
+      // 全选:整页一个任务
+      body = { title: cur.title, mode: m, urls: [cur.url] };
+    } else {
+      // 部分勾选:每首歌一个独立任务,可单独取消/重试
+      body = { mode: m, items: cur.tracks.filter((_, i) => selected.has(i))
+        .map(t => ({ title: t.title, url: trackUrl(t) })) };
+    }
+  } else body = { title: cur.title, mode: m, urls: [cur.url] };
+  await post(body);
 }
 
 async function cancelJob(id) {
@@ -806,7 +813,11 @@ async function cancelJob(id) {
 async function post(body) {
   const r = await fetch('/api/download', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.ok) { openQModal(); pollJobs(); return; }
+  if (r.ok) {
+    const j = await r.json().catch(() => ({}));
+    if (j.skipped > 0) toast(`${j.skipped} 首已在队列中,已跳过`);
+    openQModal(); pollJobs(); return;
+  }
   toast((await r.json()).error, true);
 }
 
@@ -868,7 +879,7 @@ async function pollJobs() {
           : j.status === 'queued' ? '排队中'
           : j.status === 'done' ? '完成 ✓'
           : j.status === 'rate_limited'
-            ? `${j.error} · ${Math.max(0, Math.round(j.retryAt - Date.now()/1000))}s 后可重试`
+            ? `${j.error} · ${Math.max(0, Math.round(j.retryAt - Date.now()/1000))}s 后自动重试`
           : j.status === 'canceled' ? '已取消'
           : '出错';
         el.cx.hidden = !(j.status === 'queued' || j.status === 'running');

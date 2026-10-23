@@ -11,7 +11,7 @@ func TestSearchScore(t *testing.T) {
 		term string
 		want int
 	}{
-		{SearchItem{Kind: "artist", Title: "Radiohead"}, "radiohead", 50}, // 精确歌手 → 最前
+		{SearchItem{Kind: "artist", Title: "Radiohead"}, "radiohead", 50},  // 精确歌手 → 最前
 		{SearchItem{Kind: "artist", Title: "Radiohead"}, "Radiohead ", 50}, // 忽略大小写与首尾空白
 		{SearchItem{Kind: "artist", Title: "The Beatles"}, "beatles", 50},  // 去冠词后精确匹配
 		{SearchItem{Kind: "artist", Title: "The Beatles"}, "the beatles", 50},
@@ -56,7 +56,7 @@ func TestParseTrackHeader(t *testing.T) {
 		{"Track 3 of 12: songs — Yesterday", 3, "Yesterday", true},
 		{"Track 3 of 12: songs", 3, "", true}, // 旧版 amdl 无曲名
 		{"Track 12 of 34: music-videos — Mono", 12, "Mono", true},
-		{"Track 5 of 34:", 0, "", false},        // Debug 枚举行
+		{"Track 5 of 34:", 0, "", false}, // Debug 枚举行
 		{"Queue 1 of 1: Playlist", 0, "", false},
 		{"Decrypting... 42%", 0, "", false},
 		{"01 - Some Song", 0, "", false},
@@ -101,5 +101,32 @@ func TestClassifyTrackLine(t *testing.T) {
 		if got := classifyTrackLine(c.line); got != c.want {
 			t.Errorf("classifyTrackLine(%q) = %d; want %d", c.line, got, c.want)
 		}
+	}
+}
+
+func TestNewJobAndLiveURL(t *testing.T) {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	jobs, jobOrder, jobSeq = map[int]*Job{}, nil, 0
+
+	j1 := newJobLocked("alac", "歌 A", "u1")
+	if j1.Status != "queued" || len(jobs) != 1 || len(jobOrder) != 1 {
+		t.Fatalf("newJobLocked 登记失败: %+v jobs=%d order=%d", j1, len(jobs), len(jobOrder))
+	}
+	if !liveURLLocked("u1") {
+		t.Error("排队中任务的 URL 应视为已存在")
+	}
+	if liveURLLocked("u2") {
+		t.Error("未入队 URL 不应视为已存在")
+	}
+
+	j1.Status = "done" // 结束的任务不再占位
+	if liveURLLocked("u1") {
+		t.Error("已结束任务的 URL 不应视为已存在")
+	}
+
+	j2 := newJobLocked("alac", "歌 B", "u2")
+	if j2.ID == j1.ID || len(jobOrder) != 2 {
+		t.Fatalf("新任务 ID/顺序错误: j1=%d j2=%d order=%v", j1.ID, j2.ID, jobOrder)
 	}
 }
