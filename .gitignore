@@ -23,3 +23,10 @@
 !/internal/**
 !/cmd/
 !/cmd/**
+
+# webui (web-ui branch)
+!/webui/
+!/webui/**
+/webui/*.exe
+/webui/*.exe~
+/webui/web.log
