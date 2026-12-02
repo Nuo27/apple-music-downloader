@@ -9,7 +9,7 @@
   --glass-bg: rgba(255,255,255,.07);
   --glass-bg-hover: rgba(255,255,255,.12);
   --glass-border: rgba(255,255,255,.16);
-  --glass-blur: saturate(180%) blur(28px);
+  --glass-blur: saturate(180%) blur(20px);
   --glass-light: inset 0 1px 0 rgba(255,255,255,.5),
                  inset 0 -1px 0 rgba(255,255,255,.06),
                  0 12px 40px rgba(0,0,0,.35);
@@ -26,7 +26,8 @@
 }
 * { box-sizing: border-box; margin: 0; }
 :focus-visible { outline: 2px solid rgba(250,45,72,.65); outline-offset: 2px; }
-html { background: #0a0a0f; color-scheme: dark; }
+html { background: #0a0a0f; color-scheme: dark;
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
 body {
   font-family: var(--font); color: var(--text); min-height: 100vh;
   display: flex; flex-direction: column; align-items: center;
@@ -36,10 +37,10 @@ body {
 body::before {
   content: ""; position: fixed; inset: -20%; z-index: -1;
   background:
-    radial-gradient(42% 36% at 18% 22%, rgba(94,92,230,.52), transparent 70%),
-    radial-gradient(36% 30% at 82% 16%, rgba(250,45,72,.34), transparent 70%),
-    radial-gradient(46% 40% at 62% 84%, rgba(48,209,176,.32), transparent 70%),
-    radial-gradient(50% 42% at 48% 55%, rgba(191,90,242,.24), transparent 72%);
+    radial-gradient(42% 36% at 18% 22%, rgba(94,92,230,.36), transparent 70%),
+    radial-gradient(36% 30% at 82% 16%, rgba(250,45,72,.26), transparent 70%),
+    radial-gradient(46% 40% at 62% 84%, rgba(48,209,176,.22), transparent 70%),
+    radial-gradient(50% 42% at 48% 55%, rgba(191,90,242,.16), transparent 72%);
 }
 
 .glass { background: var(--glass-bg); backdrop-filter: var(--glass-blur);
@@ -64,7 +65,7 @@ header h1 span { color: var(--accent); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #30d158;
   display: inline-block; margin-right: 6px; }
 .dot.off { background: #ff453a; }
-#statusWrap { font-size: 13px; color: var(--text-2); padding: 8px 14px; border-radius: var(--r-pill); }
+#statusWrap { font: inherit; font-size: 13px; color: var(--text-2); padding: 8px 14px; border-radius: var(--r-pill); }
 
 /* 输入框 */
 #inputRow { width: min(860px, 100%); position: relative; animation: up .5s .05s var(--spring) both; }
@@ -81,41 +82,31 @@ header h1 span { color: var(--accent); }
 #inputRow svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
   opacity: .5; pointer-events: none; }
 
-/* 搜索联想 */
+/* 搜索联想与 Enter 搜索结果行:同一套行渲染,CSS 共用,图标尺寸分档 */
 #sug { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 20;
   border-radius: var(--r-inner); padding: 6px; display: none;
   max-height: 60vh; overflow-y: auto; animation: up .25s var(--spring);
   box-shadow: var(--shadow-pop); }
-.sug-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px;
-  border-radius: 10px; cursor: pointer; }
-.sug-item:hover, .sug-item.hl { background: var(--glass-bg-hover); }
-.sug-item img, .sug-item .ico { width: 36px; height: 36px; border-radius: 7px; flex-shrink: 0;
+.sres { display: flex; flex-direction: column; text-align: left; }
+.sitem, .sug-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: 12px; cursor: pointer; }
+.sug-item { padding: 8px 10px; border-radius: 10px; }
+.sitem { font: inherit; color: inherit; background: none; border: none; width: 100%; }
+.sitem:hover, .sug-item:hover, .sug-item.hl { background: var(--glass-bg-hover); }
+.sitem img, .sitem .ico, .sug-item img, .sug-item .ico { border-radius: 8px; flex-shrink: 0;
   object-fit: cover; background: var(--glass-bg-hover);
-  display: flex; align-items: center; justify-content: center; font-size: 15px; }
-.sug-item .t { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; justify-content: center; }
+.sug-item img, .sug-item .ico { width: 36px; height: 36px; font-size: 15px; }
+.sitem img, .sitem .ico { width: 44px; height: 44px; font-size: 18px; }
+.sitem .t, .sug-item .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
-.sug-item .a { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; }
-.sug-item .k { margin-left: auto; flex-shrink: 0; font-size: 11px; font-weight: 600;
+.sug-item .t { font-size: 14px; } .sitem .t { font-size: 15px; }
+.sitem .a, .sug-item .a { font-size: 12px; color: var(--text-2); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.sitem .k, .sug-item .k { margin-left: auto; flex-shrink: 0; font-size: 11px; font-weight: 600;
   color: var(--text-2); padding: 3px 9px; border-radius: var(--r-pill);
   background: rgba(0,0,0,.25); border: 1px solid var(--glass-border); }
 .sug-empty { padding: 14px; text-align: center; font-size: 13px; color: var(--text-2); }
-
-/* Enter 搜索结果页(渲染进 #empty 区) */
-.sres { display: flex; flex-direction: column; text-align: left; }
-.sitem { display: flex; align-items: center; gap: 14px; padding: 10px 12px;
-  border-radius: 12px; cursor: pointer; }
-.sitem:hover { background: var(--glass-bg-hover); }
-.sitem img, .sitem .ico { width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
-  object-fit: cover; background: var(--glass-bg-hover);
-  display: flex; align-items: center; justify-content: center; font-size: 18px; }
-.sitem .t { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; }
-.sitem .a { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; }
-.sitem .k { margin-left: auto; flex-shrink: 0; font-size: 11px; font-weight: 600;
-  color: var(--text-2); padding: 3px 9px; border-radius: var(--r-pill);
-  background: rgba(0,0,0,.25); border: 1px solid var(--glass-border); }
 
 /* 结果卡 */
 #card { width: min(860px, 100%); border-radius: var(--r-card); padding: 28px;
@@ -148,12 +139,8 @@ header h1 span { color: var(--accent); }
   background: linear-gradient(135deg, rgba(94,92,230,.3), rgba(94,92,230,.12)); }
 
 /* 曲目列表:高度自适应,保证整张卡片(含下载按钮)一屏装下 */
-#tracks { max-height: max(120px, calc(100vh - 512px)); overflow-y: auto; margin: 6px 0 18px; border-radius: var(--r-inner); }
-#tracks::-webkit-scrollbar { width: 4px; }
-#tracks::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 2px; }
-::-webkit-scrollbar { width: 8px; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
+#tracks { max-height: max(120px, calc(100vh - 512px)); overflow-y: auto; margin: 6px 0 18px;
+  border-radius: var(--r-inner); scrollbar-color: rgba(255,255,255,.14) transparent; }
 .trk { display: flex; align-items: center; gap: 12px; padding: 9px 14px; font-size: 14px;
   border-radius: 10px; transition: background .2s; }
 .trk:hover { background: var(--glass-bg-hover); }
@@ -178,8 +165,9 @@ header h1 span { color: var(--accent); }
 .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .seg { display: flex; position: relative; padding: 3px; border-radius: var(--r-pill);
   background: rgba(0,0,0,.22); border: 1px solid var(--glass-border); }
-.seg-opt { position: relative; z-index: 1; padding: 7px 18px; font-size: 13px; font-weight: 600;
-  color: var(--text-2); cursor: pointer; border-radius: var(--r-pill);
+.seg-opt { position: relative; z-index: 1; padding: 7px 18px; font: inherit; font-size: 13px;
+  font-weight: 600; color: var(--text-2); cursor: pointer; background: none; border: none;
+  border-radius: var(--r-pill);
   transition: color .25s; user-select: none; min-width: 72px; text-align: center; }
 .seg-opt.on { color: #fff; }
 .seg-thumb { position: absolute; top: 3px; bottom: 3px; width: calc((100% - 6px) / 3);
@@ -199,11 +187,12 @@ header h1 span { color: var(--accent); }
 #albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 18px; }
 .alb { display: flex; flex-direction: column; gap: 8px; cursor: pointer;
+  font: inherit; color: inherit; text-align: left; background: none; border: none;
   transition: transform .2s var(--spring); }
 .alb:hover { transform: scale(1.03); }
 .alb img { width: 100%; aspect-ratio: 1; border-radius: 12px; object-fit: cover;
   box-shadow: 0 6px 18px rgba(0,0,0,.35); }
-.alb .t { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+.alb .t { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 .alb .y { font-size: 12px; color: var(--text-2); }
 .alb.latest { flex-direction: row; align-items: center; gap: 16px; }
@@ -222,7 +211,7 @@ header h1 span { color: var(--accent); }
 .asec { font-size: 21px; font-weight: 700; letter-spacing: -.01em; margin: 26px 0 12px; }
 #tracks.atracks { max-height: 46vh; }
 .atrk .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.atrk .nm2 { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+.atrk .nm2 { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 .atrk .alb2 { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
@@ -246,7 +235,7 @@ header h1 span { color: var(--accent); }
   color: var(--text-2); background: none; padding: 2px 8px; border-radius: var(--r-pill);
   transition: background .2s, color .2s; }
 .job .cx:hover { background: rgba(250,45,72,.18); color: #ff8a99; }
-.job .ttl { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job .ttl { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job .info { font-size: 12px; color: var(--text-2); margin-left: auto; flex-shrink: 0;
   font-variant-numeric: tabular-nums; }
 .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); position: relative; overflow: visible; }
@@ -291,7 +280,7 @@ header h1 span { color: var(--accent); }
 .erecent { margin-top: 22px; border-top: 1px solid rgba(255,255,255,.08); padding-top: 18px; }
 .erecent .et { font-size: 12px; color: var(--text-2); margin-bottom: 10px; }
 .elinks { display: flex; gap: 10px; flex-wrap: wrap; }
-.elnk { font-size: 13px; padding: 6px 14px; border-radius: var(--r-pill);
+.elnk { font: inherit; font-size: 13px; color: var(--text); padding: 6px 14px; border-radius: var(--r-pill);
   background: var(--glass-bg-hover); border: 1px solid var(--glass-border); cursor: pointer;
   transition: transform .2s var(--spring); }
 .elnk:hover { transform: scale(1.04); }
@@ -316,13 +305,13 @@ header h1 span { color: var(--accent); }
   display: flex; justify-content: space-between; }
 .lib-file span { font-variant-numeric: tabular-nums; }
 
-/* 弹窗(设置 / 后端 / 已下载 / 正在下载) */
-#modal, #bmodal, #libmodal, #qmodal { position: fixed; inset: 0; z-index: 10; display: none;
-  align-items: center; justify-content: center;
-  background: rgba(0,0,0,.45); backdrop-filter: blur(8px); }
-#modal .box, #bmodal .box, #libmodal .box, #qmodal .box { width: min(760px, 92vw); border-radius: var(--r-card); padding: 24px;
-  animation: up .3s var(--spring); }
-#modal h3, #bmodal h3, #libmodal h3, #qmodal h3 { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+/* 弹窗(设置 / 后端 / 已下载 / 正在下载):原生 <dialog>,焦点圈定/还原/Esc/顶层渲染由浏览器负责 */
+dialog { border: none; padding: 0; background: none; color: var(--text); width: min(760px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.45); backdrop-filter: blur(8px);
+  overflow: hidden; overscroll-behavior: contain; }
+dialog:modal { overscroll-behavior: contain; }
+dialog .box { border-radius: var(--r-card); padding: 24px; animation: up .3s var(--spring); }
+dialog h3 { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
 #libBody, #jobs { max-height: 70vh; overflow-y: auto; padding-right: 8px; margin-top: 8px; }
 .m-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
 .pill-btn.danger { border-color: rgba(250,45,72,.5); color: #ff8a99; }
@@ -396,7 +385,10 @@ header h1 span { color: var(--accent); }
   #albums { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; }
   .seg-opt { min-width: 56px; padding: 6px 10px; }
   #dlBtn { padding: 11px 22px; font-size: 14px; }
-  #modal .box, #bmodal .box, #libmodal .box, #qmodal .box { padding: 16px; }
+  dialog .box { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 </style>
 </head>
@@ -409,7 +401,7 @@ header h1 span { color: var(--accent); }
     <button class="pill-btn" id="libBtn">已下载</button>
     <button class="pill-btn" id="cfgBtn">设置</button>
     <button class="pill-btn danger" id="offBtn" title="停止服务" aria-label="停止服务">⏻</button>
-    <div id="statusWrap" class="glass"><span class="dot off" id="stDot"></span><span id="stText">检测中…</span></div>
+    <button id="statusWrap" class="glass" type="button"><span class="dot off" id="stDot"></span><span id="stText">检测中…</span></button>
   </div>
 </header>
 
@@ -418,49 +410,51 @@ header h1 span { color: var(--accent); }
     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
   </svg>
-  <input id="urlInput" placeholder="粘贴链接或搜索单曲 / 专辑 / 歌单 / 歌手" spellcheck="false" autocomplete="off">
-  <div id="sug" class="glass"></div>
+  <input id="urlInput" role="combobox" aria-expanded="false" aria-controls="sug"
+    aria-autocomplete="list" aria-label="搜索或粘贴链接"
+    placeholder="粘贴链接或搜索单曲 / 专辑 / 歌单 / 歌手" spellcheck="false" autocomplete="off">
+  <div id="sug" class="glass" role="listbox" aria-label="搜索建议"></div>
 </div>
 
 <div id="empty" class="glass"></div>
 <div id="loading" class="glass"><span class="spin"></span>正在分析链接…</div>
 <div id="card" class="glass"></div>
 
-<div id="qmodal"><div class="box glass">
-  <div class="b-head"><h3>正在下载</h3>
+<dialog id="qmodal" aria-labelledby="qmTitle"><div class="box glass">
+  <div class="b-head"><h3 id="qmTitle">正在下载</h3>
     <div class="m-actions">
       <button class="pill-btn" id="clearBtn">清除</button>
-      <button class="pill-btn" id="qClose">关闭</button>
+      <button class="pill-btn" id="qClose" autofocus>关闭</button>
     </div></div>
   <div id="jobs"></div>
-</div></div>
+</div></dialog>
 
-<div id="toast" class="glass"></div>
+<div id="toast" class="glass" role="status" aria-live="polite"></div>
 
-<div id="libmodal"><div class="box glass">
-  <div class="b-head"><h3>已下载</h3>
-    <div class="m-actions"><button class="pill-btn" id="libUpd">对比更新</button><button class="pill-btn" id="libClose">关闭</button></div></div>
+<dialog id="libmodal" aria-labelledby="libTitle"><div class="box glass">
+  <div class="b-head"><h3 id="libTitle">已下载</h3>
+    <div class="m-actions"><button class="pill-btn" id="libUpd">对比更新</button><button class="pill-btn" id="libClose" autofocus>关闭</button></div></div>
   <div id="libBody"></div>
-</div></div>
+</div></dialog>
 
-<div id="modal"><div class="box glass">
-  <h3>设置</h3>
+<dialog id="modal" aria-labelledby="cfgTitle"><div class="box glass">
+  <h3 id="cfgTitle">设置</h3>
   <div class="set-body" id="setBody"></div>
   <div class="m-actions">
-    <button class="pill-btn" id="cfgCancel">取消</button>
+    <button class="pill-btn" id="cfgCancel" autofocus>取消</button>
     <button class="pill-btn" id="cfgSave">保存</button>
     <button class="pill-btn danger" id="cfgRestartBtn">保存并重启</button>
   </div>
-</div></div>
+</div></dialog>
 
-<div id="bmodal"><div class="box glass">
-  <div class="b-head"><h3>后端</h3><span id="bState" class="badge"></span>
+<dialog id="bmodal" aria-labelledby="bmTitle"><div class="box glass">
+  <div class="b-head"><h3 id="bmTitle">后端</h3><span id="bState" class="badge"></span>
     <div class="m-actions">
       <button class="pill-btn danger" id="bStop">停止</button>
-      <button class="pill-btn" id="bClose">关闭</button>
+      <button class="pill-btn" id="bClose" autofocus>关闭</button>
     </div></div>
   <pre id="bLog"></pre>
-</div></div>
+</div></dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -480,10 +474,10 @@ $('#urlInput').addEventListener('paste', () => setTimeout(() => {
 }, 60));
 
 let sugItems = [], sugHl = -1, sugT, sugSeq = 0;
-const kindLabel = { song: '单曲', album: '专辑', playlist: '歌单', artist: '歌手' };
 const kindIcon = { song: '🎵', album: '💿', playlist: '📋', artist: '👤' };
 
-function hideSug() { sugSeq++; clearTimeout(sugT); $('#sug').style.display = 'none'; sugHl = -1; }
+function hideSug() { sugSeq++; clearTimeout(sugT); $('#sug').style.display = 'none'; sugHl = -1;
+  $('#urlInput').setAttribute('aria-expanded', 'false'); }
 function pickSug(i) {
   const it = sugItems[i];
   if (!it) return;
@@ -491,20 +485,25 @@ function pickSug(i) {
   hideSug();
   analyze();
 }
+// 联想面板与 Enter 搜索结果页共用的行渲染
+const resultItemHtml = it => `
+  ${it.art ? `<img src="${esc(it.art)}" loading="lazy">`
+           : `<span class="ico">${kindIcon[it.kind] || ''}</span>`}
+  <div style="min-width:0"><div class="t">${esc(it.title)}</div>
+    ${it.artist ? `<div class="a">${esc(it.artist)}</div>` : ''}</div>
+  <span class="k">${typeLabel[it.kind] || it.kind}</span>`;
+
 function renderSug() {
   const box = $('#sug');
   box.innerHTML = sugItems.length ? sugItems.map((it, i) => `
-    <div class="sug-item${i === sugHl ? ' hl' : ''}" data-i="${i}">
-      ${it.art ? `<img src="${esc(it.art)}" loading="lazy">`
-               : `<span class="ico">${kindIcon[it.kind] || ''}</span>`}
-      <div style="min-width:0"><div class="t">${esc(it.title)}</div>
-        ${it.artist ? `<div class="a">${esc(it.artist)}</div>` : ''}</div>
-      <span class="k">${kindLabel[it.kind] || it.kind}</span></div>`).join('')
+    <div class="sug-item${i === sugHl ? ' hl' : ''}" role="option" aria-selected="${i === sugHl}" data-i="${i}">
+      ${resultItemHtml(it)}</div>`).join('')
     : '<div class="sug-empty">无结果</div>';
   box.querySelectorAll('.sug-item').forEach(el =>
     el.onmousedown = e => { e.preventDefault(); pickSug(+el.dataset.i); });
   box.querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
   box.style.display = 'block';
+  $('#urlInput').setAttribute('aria-expanded', 'true');
 }
 async function suggest() {
   const term = $('#urlInput').value.trim();
@@ -534,12 +533,7 @@ async function searchView(term) {
     const items = Array.isArray(j) ? j : [];
     box.innerHTML = items.length
       ? `<div class="sres">` + items.map(it => `
-        <div class="sitem" data-u="${esc(it.url)}">
-          ${it.art ? `<img src="${esc(it.art)}" loading="lazy">`
-                   : `<span class="ico">${kindIcon[it.kind] || ''}</span>`}
-          <div style="min-width:0"><div class="t">${esc(it.title)}</div>
-            ${it.artist ? `<div class="a">${esc(it.artist)}</div>` : ''}</div>
-          <span class="k">${kindLabel[it.kind] || it.kind}</span></div>`).join('') + `</div>`
+        <button type="button" class="sitem" data-u="${esc(it.url)}">${resultItemHtml(it)}</button>`).join('') + `</div>`
       : `<div class="ehint">没有找到“${esc(term)}”的相关结果</div>`;
     box.querySelectorAll('.sitem').forEach(el => el.onclick = () => {
       $('#urlInput').value = el.dataset.u;
@@ -561,6 +555,7 @@ $('#urlInput').addEventListener('input', () => {
   const bb = $('#backBtn'); if (bb) bb.style.display = 'none';
   $('#sug').innerHTML = '<div class="sug-empty">搜索中…</div>';
   $('#sug').style.display = 'block';
+  $('#urlInput').setAttribute('aria-expanded', 'true');
   sugT = setTimeout(suggest, 400);
 });
 $('#urlInput').addEventListener('keydown', e => {
@@ -580,14 +575,7 @@ $('#urlInput').addEventListener('keydown', e => {
 });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#inputRow')) hideSug(); });
 
-// Esc 关闭最上层打开的弹窗(输入框的 Esc 只管联想面板,两者不同时聚焦)
-const MODALS = ['#qmodal', '#libmodal', '#modal', '#bmodal'];
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  const open = MODALS.map(id => document.querySelector(id))
-    .filter(m => m && m.style.display !== 'none');
-  if (open.length) open[open.length - 1].style.display = 'none';
-});
+// 弹窗 Esc/焦点圈定/焦点还原由原生 <dialog> 负责,无需脚本
 
 async function analyze(url, drill = false) {
   url = (url || $('#urlInput').value).trim();
@@ -664,7 +652,7 @@ function renderEmpty() {
     <div class="etypes"><span>🎵 单曲</span><span>💿 专辑</span><span>📋 歌单</span>
       <span>🔒 私人歌单</span><span>🎬 MV</span><span>📡 电台</span><span>👤 歌手</span></div>` +
     (rec.length ? `<div class="erecent"><div class="et">最近浏览</div><div class="elinks">` +
-      rec.map(r => `<span class="elnk" data-u="${esc(r.u)}">${esc(r.t)}</span>`).join('') +
+      rec.map(r => `<button type="button" class="elnk" data-u="${esc(r.u)}">${esc(r.t)}</button>`).join('') +
       `</div></div>` : '');
   box.querySelectorAll('.elnk').forEach(el => el.onclick = () => {
     $('#urlInput').value = el.dataset.u;
@@ -687,6 +675,12 @@ $('#card').addEventListener('click', e => {
   if (lnk) { e.preventDefault(); e.stopPropagation(); go(lnk.dataset.gk, lnk.dataset.gid); return; }
   const alb = e.target.closest('.alb');
   if (alb) go(alb.dataset.gk, alb.dataset.gid);
+});
+// 曲目行内歌手/专辑链接是 span(role=button),键盘 Enter/空格 同样触发跳转
+$('#card').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const lnk = e.target.closest('.lnk');
+  if (lnk) { e.preventDefault(); go(lnk.dataset.gk, lnk.dataset.gid); }
 });
 
 function render(j) {
@@ -737,7 +731,7 @@ function render(j) {
     html += actions;
     c.innerHTML = html;
   } else if (j.type === 'artist') {
-    const latest = [...(j.albums || [])].sort((a, b) => (b.year || '').localeCompare(a.year || ''))[0];
+    const latest = (j.albums || []).toSorted((a, b) => (b.year || '').localeCompare(a.year || ''))[0];
     // 热门歌曲 = 全部歌曲按热门度排序,可勾选下载
     const top = j.tracks?.length ? `<h3 class="asec">热门歌曲</h3><div id="tracks" class="atracks">
       <div class="trk-head"><label><input type="checkbox" id="allBox" checked> 全选</label>
@@ -758,16 +752,16 @@ function render(j) {
         <div class="asub">歌手${j.tracks?.length ? ` · ${j.tracks.length} 首歌曲` : ''}${j.albums?.length ? ` · ${j.albums.length} 张专辑` : ''}</div></div>
       </div>` +
       (latest ? `<h3 class="asec">最新发行</h3>
-        <div class="alb latest" data-gk="album" data-gid="${esc(latest.id)}">
+        <button type="button" class="alb latest" data-gk="album" data-gid="${esc(latest.id)}">
           <img src="${esc(latest.art)}" loading="lazy">
           <div><div class="t">${esc(latest.title)}</div>
-          <div class="y">${esc(latest.year || '')}${latest.count ? ` · ${latest.count} 首` : ''}</div></div></div>` : '') +
+          <div class="y">${esc(latest.year || '')}${latest.count ? ` · ${latest.count} 首` : ''}</div></div></button>` : '') +
       top +
       `<h3 class="asec">专辑</h3><div id="albums">${j.albums.map(a => `
-        <div class="alb" data-gk="album" data-gid="${esc(a.id)}">
+        <button type="button" class="alb" data-gk="album" data-gid="${esc(a.id)}">
           <img src="${esc(a.art)}" loading="lazy">
           <div class="t">${esc(a.title)}</div>
-          <div class="y">${esc(a.year || '')}</div></div>`).join('')}</div>`;
+          <div class="y">${esc(a.year || '')}</div></button>`).join('')}</div>`;
     if (j.tracks?.length) bindTrackUI(j);
   } else {
     c.innerHTML = html + actions;
@@ -777,7 +771,7 @@ function render(j) {
 }
 
 const lnkHtml = (k, id, name, cls = 'lnk') =>
-  `<span class="${cls}" data-gk="${k}" data-gid="${esc(id)}">${esc(name)}</span>`;
+  `<span class="${cls}" role="button" tabindex="0" data-gk="${k}" data-gid="${esc(id)}">${esc(name)}</span>`;
 
 // 曲目行歌手:有歌手 ID 即可点击跳转;专辑页内嵌曲目借用同名专辑歌手的 ID
 function artistCell(j, t) {
@@ -790,10 +784,10 @@ function artistCell(j, t) {
 function actionsHtml(j) {
   const needSeg = ['song','album','playlist','library-playlist','artist'].includes(j.type);
   return `
-    ${needSeg ? `<div class="seg" id="seg"><div class="seg-thumb"></div>
-      <div class="seg-opt on" data-m="alac">ALAC</div>
-      <div class="seg-opt" data-m="atmos">Atmos</div>
-      <div class="seg-opt" data-m="aac">AAC</div></div>` : ''}
+    ${needSeg ? `<div class="seg" id="seg" role="group" aria-label="音质格式"><div class="seg-thumb"></div>
+      <button type="button" class="seg-opt on" data-m="alac">ALAC</button>
+      <button type="button" class="seg-opt" data-m="atmos">Atmos</button>
+      <button type="button" class="seg-opt" data-m="aac">AAC</button></div>` : ''}
     <button id="dlBtn">下载</button>`;
 }
 
@@ -895,7 +889,7 @@ async function pollJobs() {
       return;
     }
     const box = $('#jobs');
-    if (box.dataset.empty === '1') { box.innerHTML = ''; box.dataset.empty = '0'; }
+    if (box.dataset.empty === '1') { box.replaceChildren(); box.dataset.empty = '0'; }
     for (const j of jobCache) {
       let el = jobRows[j.id];
       if (!el) {
@@ -979,7 +973,7 @@ async function pollJobs() {
     }
     const active = jobCache.some(j => ['queued','running'].includes(j.status));
     // 空闲(无任务且队列弹窗关着)退避到 10s,省常驻轮询
-    const idle = !active && $('#qmodal').style.display !== 'flex';
+    const idle = !active && !$('#qmodal').open;
     clearTimeout(window._t);
     window._t = setTimeout(pollJobs, active ? 800 : idle ? 10000 : 2500);
   } catch { clearTimeout(window._t); window._t = setTimeout(pollJobs, 3000); }
@@ -1009,11 +1003,11 @@ $('#statusWrap').onclick = async () => {
   }
 };
 function openBModal() {
-  $('#bmodal').style.display = 'flex';
+  const d = $('#bmodal'); if (!d.open) d.showModal();
   pollBackendLog();
 }
 function closeBModal() {
-  $('#bmodal').style.display = 'none';
+  $('#bmodal').close();
   clearTimeout(bTimer);
 }
 async function pollBackendLog() {
@@ -1030,7 +1024,7 @@ async function pollBackendLog() {
     }
     $('#bState').textContent = wrapperOnline ? '在线' : (j.running ? '启动中…' : '离线');
   } catch {}
-  if ($('#bmodal').style.display === 'flex') bTimer = setTimeout(pollBackendLog, 1000);
+  if ($('#bmodal').open) bTimer = setTimeout(pollBackendLog, 1000);
 }
 $('#bClose').onclick = closeBModal;
 $('#bmodal').addEventListener('click', e => { if (e.target.id === 'bmodal') closeBModal(); });
@@ -1071,10 +1065,10 @@ pollStatus();
 setInterval(pollStatus, 15000);
 
 // 正在下载弹窗
-function openQModal() { $('#qmodal').style.display = 'flex'; }
+function openQModal() { const d = $('#qmodal'); if (!d.open) d.showModal(); }
 $('#qBtn').onclick = () => { openQModal(); pollJobs(); };
-$('#qClose').onclick = () => $('#qmodal').style.display = 'none';
-$('#qmodal').addEventListener('click', e => { if (e.target.id === 'qmodal') $('#qmodal').style.display = 'none'; });
+$('#qClose').onclick = () => $('#qmodal').close();
+$('#qmodal').addEventListener('click', e => { if (e.target.id === 'qmodal') $('#qmodal').close(); });
 
 // 队列清除
 $('#clearBtn').onclick = async () => {
@@ -1085,7 +1079,7 @@ $('#clearBtn').onclick = async () => {
 // 已下载资料库
 const gb = b => b >= 1073741824 ? (b/1073741824).toFixed(2)+' GB' : (b/1048576).toFixed(0)+' MB';
 $('#libBtn').onclick = async () => {
-  $('#libmodal').style.display = 'flex';
+  const d = $('#libmodal'); if (!d.open) d.showModal();
   $('#libBody').innerHTML = '<div class="lib-root">读取中…</div>';
   try {
     const d = await (await fetch('/api/library')).json();
@@ -1098,8 +1092,8 @@ $('#libBtn').onclick = async () => {
         '</details>').join('')).join('');
   } catch (e) { $('#libBody').innerHTML = '<div class="lib-root">读取失败</div>'; }
 };
-$('#libClose').onclick = () => $('#libmodal').style.display = 'none';
-$('#libmodal').addEventListener('click', e => { if (e.target.id === 'libmodal') $('#libmodal').style.display = 'none'; });
+$('#libClose').onclick = () => $('#libmodal').close();
+$('#libmodal').addEventListener('click', e => { if (e.target.id === 'libmodal') $('#libmodal').close(); });
 
 // 对比更新:对全部音频目录(ALAC/Atmos/AAC)逐个建任务,只补差异不重下
 $('#libUpd').onclick = async () => {
@@ -1201,7 +1195,7 @@ $('#cfgBtn').onclick = async () => {
       const v = cfgValues[it.p] ?? '';
       let ctl;
       if (it.t === 'bool') {
-        ctl = `<label class="sw"><input type="checkbox" data-p="${it.p}" data-t="bool" ${v === 'true' ? 'checked' : ''}><i></i></label>`;
+        ctl = `<label class="sw"><input type="checkbox" data-p="${it.p}" data-t="bool" aria-label="${esc(it.l)}" ${v === 'true' ? 'checked' : ''}><i></i></label>`;
       } else if (it.t === 'sel') {
         ctl = `<select data-p="${it.p}" data-t="sel">` +
           it.o.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o];
@@ -1218,10 +1212,10 @@ $('#cfgBtn').onclick = async () => {
     const i = b.parentElement.querySelector('input');
     i.type = i.type === 'password' ? 'text' : 'password';
   });
-  $('#modal').style.display = 'flex';
+  const d = $('#modal'); if (!d.open) d.showModal();
 };
-$('#cfgCancel').onclick = () => $('#modal').style.display = 'none';
-$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').style.display = 'none'; });
+$('#cfgCancel').onclick = () => $('#modal').close();
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').close(); });
 function collectCfg() {
   const out = {};
   document.querySelectorAll('#setBody [data-p]').forEach(el => {
@@ -1240,10 +1234,10 @@ async function saveCfg() {
   toast('已保存');
   return true;
 }
-$('#cfgSave').onclick = async () => { if (await saveCfg()) $('#modal').style.display = 'none'; };
+$('#cfgSave').onclick = async () => { if (await saveCfg()) $('#modal').close(); };
 $('#cfgRestartBtn').onclick = async () => {
   if (!await saveCfg()) return;
-  $('#modal').style.display = 'none';
+  $('#modal').close();
   await fetch('/api/restart', { method: 'POST' }).catch(() => {});
   $('#stText').textContent = '重启中…';
   for (let i = 0; i < 15; i++) {
