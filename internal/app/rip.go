@@ -26,7 +26,11 @@ type lyricsResult struct {
 func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken string) {
 	var err error
 	r.State.Counter.Total++
-	fmt.Printf("Track %d of %d: %s\n", track.TaskNum, track.TaskTotal, track.Type)
+	if track.Resp.Attributes.Name != "" {
+		fmt.Printf("Track %d of %d: %s — %s\n", track.TaskNum, track.TaskTotal, track.Type, track.Resp.Attributes.Name)
+	} else {
+		fmt.Printf("Track %d of %d: %s\n", track.TaskNum, track.TaskTotal, track.Type)
+	}
 
 	//mv dl dev
 	if track.Type == "music-videos" {
@@ -108,22 +112,13 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
 	}
 	Tag_string := strings.Join(stringsToJoin, " ")
 
-	songName := strings.NewReplacer(
-		"{SongId}", track.ID,
-		"{SongNumer}", fmt.Sprintf("%02d", track.TaskNum),
-		"{ArtistName}", r.LimitString(track.Resp.Attributes.ArtistName),
-		"{SongName}", r.LimitString(track.Resp.Attributes.Name),
-		"{DiscNumber}", fmt.Sprintf("%0d", track.Resp.Attributes.DiscNumber),
-		"{TrackNumber}", fmt.Sprintf("%0d", track.Resp.Attributes.TrackNumber),
-		"{Quality}", Quality,
-		"{Tag}", Tag_string,
-		"{Codec}", track.Codec,
-	).Replace(r.Config.Paths.SongFile)
+	songName := r.songFileName(track, Quality, Tag_string)
 	fmt.Println(songName)
 	filename := fmt.Sprintf("%s.m4a", forbiddenNames.ReplaceAllString(songName, "_"))
 	track.SaveName = filename
 	trackPath := filepath.Join(track.SaveDir, track.SaveName)
 	lrcFilename := fmt.Sprintf("%s.%s", forbiddenNames.ReplaceAllString(songName, "_"), r.Config.Metadata.Lyrics.Format)
+	lrcBasicFilename := fmt.Sprintf("%s.basic.lrc", forbiddenNames.ReplaceAllString(songName, "_"))
 
 	// Determine possible post-conversion target file (so we can skip re-download)
 	var convertedPath string
@@ -217,6 +212,13 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
 		if r.Config.Metadata.Lyrics.SaveFile && res.lrc != "" {
 			if err := r.writeLyrics(track.SaveDir, lrcFilename, res.lrc); err != nil {
 				fmt.Printf("Failed to write lyrics")
+			}
+			if r.Config.Metadata.Lyrics.SaveBasic {
+				if basic := lyrics.StripWordTags(res.lrc); basic != res.lrc {
+					if err := r.writeLyrics(track.SaveDir, lrcBasicFilename, basic); err != nil {
+						fmt.Printf("Failed to write basic lyrics")
+					}
+				}
 			}
 		}
 		if r.Config.Metadata.Lyrics.Embed && res.lrc != "" {
@@ -607,24 +609,8 @@ func (r *Runner) ripAlbum(albumId string, token string, storefront string, media
 	}
 	album.Codec = Codec
 	var singerFoldername string
+	singerFoldername = r.artistFolderName(meta.Data[0])
 	if r.Config.Paths.ArtistFolder != "" {
-		if len(meta.Data[0].Relationships.Artists.Data) > 0 {
-			singerFoldername = strings.NewReplacer(
-				"{UrlArtistName}", r.LimitString(meta.Data[0].Attributes.ArtistName),
-				"{ArtistName}", r.LimitString(meta.Data[0].Attributes.ArtistName),
-				"{ArtistId}", meta.Data[0].Relationships.Artists.Data[0].ID,
-			).Replace(r.Config.Paths.ArtistFolder)
-		} else {
-			singerFoldername = strings.NewReplacer(
-				"{UrlArtistName}", r.LimitString(meta.Data[0].Attributes.ArtistName),
-				"{ArtistName}", r.LimitString(meta.Data[0].Attributes.ArtistName),
-				"{ArtistId}", "",
-			).Replace(r.Config.Paths.ArtistFolder)
-		}
-		if strings.HasSuffix(singerFoldername, ".") {
-			singerFoldername = strings.ReplaceAll(singerFoldername, ".", "")
-		}
-		singerFoldername = strings.TrimSpace(singerFoldername)
 		fmt.Println(singerFoldername)
 	}
 	singerFolder := filepath.Join(r.Config.Paths.Alac, forbiddenNames.ReplaceAllString(singerFoldername, "_"))
@@ -675,37 +661,8 @@ func (r *Runner) ripAlbum(albumId string, token string, storefront string, media
 			}
 		}
 	}
-	stringsToJoin := []string{}
-	if meta.Data[0].Attributes.IsAppleDigitalMaster || meta.Data[0].Attributes.IsMasteredForItunes {
-		if r.Config.Paths.AppleMaster != "" {
-			stringsToJoin = append(stringsToJoin, r.Config.Paths.AppleMaster)
-		}
-	}
-	if meta.Data[0].Attributes.ContentRating == "explicit" {
-		if r.Config.Paths.Explicit != "" {
-			stringsToJoin = append(stringsToJoin, r.Config.Paths.Explicit)
-		}
-	}
-	if meta.Data[0].Attributes.ContentRating == "clean" {
-		if r.Config.Paths.Clean != "" {
-			stringsToJoin = append(stringsToJoin, r.Config.Paths.Clean)
-		}
-	}
-	Tag_string := strings.Join(stringsToJoin, " ")
-	var albumFolderName string
-	albumFolderName = strings.NewReplacer(
-		"{ReleaseDate}", meta.Data[0].Attributes.ReleaseDate,
-		"{ReleaseYear}", releaseYear(meta.Data[0].Attributes.ReleaseDate),
-		"{ArtistName}", r.LimitString(meta.Data[0].Attributes.ArtistName),
-		"{AlbumName}", r.LimitString(meta.Data[0].Attributes.Name),
-		"{UPC}", meta.Data[0].Attributes.Upc,
-		"{RecordLabel}", meta.Data[0].Attributes.RecordLabel,
-		"{Copyright}", meta.Data[0].Attributes.Copyright,
-		"{AlbumId}", albumId,
-		"{Quality}", Quality,
-		"{Codec}", Codec,
-		"{Tag}", Tag_string,
-	).Replace(r.Config.Paths.AlbumFolder)
+	Tag_string := r.albumTagSuffix(meta.Data[0])
+	albumFolderName := r.albumFolderName(meta.Data[0], albumId, Quality, Codec, Tag_string)
 
 	albumFolderPath, err := r.prepareCollectionFolder(singerFolder, albumFolderName)
 	if err != nil {
@@ -825,126 +782,8 @@ func (r *Runner) ripPlaylist(playlistId string, token string, storefront string,
 		}
 		return nil
 	}
-	var Codec string
-	if r.Flags.Atmos {
-		Codec = "ATMOS"
-	} else if r.Flags.AAC {
-		Codec = "AAC"
-	} else {
-		Codec = "ALAC"
-	}
-	playlist.Codec = Codec
-	var singerFoldername string
-	if r.Config.Paths.ArtistFolder != "" {
-		singerFoldername = strings.NewReplacer(
-			"{ArtistName}", "Apple Music",
-			"{ArtistId}", "",
-			"{UrlArtistName}", "Apple Music",
-		).Replace(r.Config.Paths.ArtistFolder)
-		if strings.HasSuffix(singerFoldername, ".") {
-			singerFoldername = strings.ReplaceAll(singerFoldername, ".", "")
-		}
-		singerFoldername = strings.TrimSpace(singerFoldername)
-		fmt.Println(singerFoldername)
-	}
-	singerFolder := filepath.Join(r.Config.Paths.Alac, forbiddenNames.ReplaceAllString(singerFoldername, "_"))
-	if r.Flags.Atmos {
-		singerFolder = filepath.Join(r.Config.Paths.Atmos, forbiddenNames.ReplaceAllString(singerFoldername, "_"))
-	}
-	if r.Flags.AAC {
-		singerFolder = filepath.Join(r.Config.Paths.Aac, forbiddenNames.ReplaceAllString(singerFoldername, "_"))
-	}
-	if err := createDirectory(singerFolder); err != nil {
-		return err
-	}
-	playlist.SaveDir = singerFolder
-
-	var Quality string
-	if strings.Contains(r.Config.Paths.AlbumFolder, "Quality") {
-		if r.Flags.Atmos {
-			Quality = fmt.Sprintf("%dKbps", r.Config.Media.AtmosMax-2000)
-		} else if r.Flags.AAC && r.Config.Media.AacType == "aac-lc" {
-			Quality = "256Kbps"
-		} else {
-			manifest1, err := ampapi.GetSongResp(storefront, meta.Data[0].Relationships.Tracks.Data[0].ID, playlist.Language, token)
-			if err != nil {
-				fmt.Println("Failed to get manifest.\n", err)
-			} else {
-				if manifest1.Data[0].Attributes.ExtendedAssetUrls.EnhancedHls == "" {
-					Codec = "AAC"
-					Quality = "256Kbps"
-				} else {
-					needCheck := false
-
-					if r.Config.Media.GetM3u8Mode == "all" {
-						needCheck = true
-					} else if r.Config.Media.GetM3u8Mode == "hires" && contains(meta.Data[0].Relationships.Tracks.Data[0].Attributes.AudioTraits, "hi-res-lossless") {
-						needCheck = true
-					}
-					var EnhancedHls_m3u8 string
-					if needCheck {
-						EnhancedHls_m3u8, _ = r.checkM3u8(meta.Data[0].Relationships.Tracks.Data[0].ID, "album")
-						if strings.HasSuffix(EnhancedHls_m3u8, ".m3u8") {
-							manifest1.Data[0].Attributes.ExtendedAssetUrls.EnhancedHls = EnhancedHls_m3u8
-						}
-					}
-					_, Quality, err = r.extractMedia(manifest1.Data[0].Attributes.ExtendedAssetUrls.EnhancedHls, true)
-					if err != nil {
-						fmt.Println("Failed to extract quality from manifest.\n", err)
-					}
-				}
-			}
-		}
-	}
-	stringsToJoin := []string{}
-	if meta.Data[0].Attributes.IsAppleDigitalMaster || meta.Data[0].Attributes.IsMasteredForItunes {
-		if r.Config.Paths.AppleMaster != "" {
-			stringsToJoin = append(stringsToJoin, r.Config.Paths.AppleMaster)
-		}
-	}
-	if meta.Data[0].Attributes.ContentRating == "explicit" {
-		if r.Config.Paths.Explicit != "" {
-			stringsToJoin = append(stringsToJoin, r.Config.Paths.Explicit)
-		}
-	}
-	if meta.Data[0].Attributes.ContentRating == "clean" {
-		if r.Config.Paths.Clean != "" {
-			stringsToJoin = append(stringsToJoin, r.Config.Paths.Clean)
-		}
-	}
-	Tag_string := strings.Join(stringsToJoin, " ")
-	playlistFolder := strings.NewReplacer(
-		"{ArtistName}", "Apple Music",
-		"{PlaylistName}", r.LimitString(meta.Data[0].Attributes.Name),
-		"{PlaylistId}", playlistId,
-		"{Quality}", Quality,
-		"{Codec}", Codec,
-		"{Tag}", Tag_string,
-	).Replace(r.Config.Paths.PlaylistFolder)
-	playlistFolderPath, err := r.prepareCollectionFolder(singerFolder, playlistFolder)
-	if err != nil {
-		return err
-	}
-	playlist.SaveName = playlistFolder
-	fmt.Println(playlistFolder)
-	covPath, err := r.writeCover(playlistFolderPath, "cover", meta.Data[0].Attributes.Artwork.URL)
-	if err != nil {
-		fmt.Println("Failed to write cover.")
-	}
-
-	for i := range playlist.Tracks {
-		playlist.Tracks[i].CoverPath = covPath
-		playlist.Tracks[i].SaveDir = playlistFolderPath
-		playlist.Tracks[i].Codec = Codec
-	}
-
-	if r.Config.Metadata.Artwork.SaveAnimated {
-		r.saveAnimatedArtwork(
-			playlistFolderPath,
-			meta.Data[0].Attributes.EditorialVideo.MotionDetailSquare.Video,
-			meta.Data[0].Attributes.EditorialVideo.MotionDetailTall.Video,
-		)
-	}
+	// 每首歌按其所属专辑归档(歌手/专辑/歌曲),与专辑下载产出完全一致的
+	// 目录、编号与封面;MV 曲目存入 MV 目录。歌单不再产生歌单文件夹。
 	trackTotal := len(meta.Data[0].Relationships.Tracks.Data)
 	arr := make([]int, trackTotal)
 	for i := 0; i < trackTotal; i++ {
@@ -957,7 +796,6 @@ func (r *Runner) ripPlaylist(playlistId string, token string, storefront string,
 	} else {
 		selected = playlist.ShowSelect()
 	}
-	startIdx := len(r.State.AddedTracks)
 	for i := range playlist.Tracks {
 		i++
 		if contains(r.State.OKDict[playlistId], i) {
@@ -966,11 +804,34 @@ func (r *Runner) ripPlaylist(playlistId string, token string, storefront string,
 			continue
 		}
 		if contains(selected, i) {
-			r.ripTrack(&playlist.Tracks[i-1], token, mediaUserToken)
+			r.ripPlaylistTrack(&playlist.Tracks[i-1], token, storefront, mediaUserToken)
 		}
 	}
-	r.saveM3UPlaylist(playlistFolderPath, playlistFolder, startIdx)
 	return nil
+}
+
+// ripPlaylistTrack 就是逐曲单曲下载(与 /song/ 链接同一条路径);
+// MV 曲目对齐 URL 级 MV 的保存目录。
+func (r *Runner) ripPlaylistTrack(track *model.Track, token string, storefront string, mediaUserToken string) {
+	if track.Type == "music-videos" {
+		mvSaveDir := strings.NewReplacer(
+			"{ArtistName}", "",
+			"{UrlArtistName}", "",
+			"{ArtistId}", "",
+		).Replace(r.Config.Paths.ArtistFolder)
+		if mvSaveDir != "" {
+			mvSaveDir = filepath.Join(r.Config.Paths.MV, forbiddenNames.ReplaceAllString(mvSaveDir, "_"))
+		} else {
+			mvSaveDir = r.Config.Paths.MV
+		}
+		track.SaveDir = mvSaveDir
+		r.ripTrack(track, token, mediaUserToken)
+		return
+	}
+	if err := r.ripSong(track.ID, token, storefront, mediaUserToken); err != nil {
+		fmt.Println("Playlist track failed:", track.Resp.Attributes.Name)
+		r.State.Counter.Error++
+	}
 }
 
 func (r *Runner) ripSong(songId string, token string, storefront string, mediaUserToken string) error {
@@ -982,6 +843,10 @@ func (r *Runner) ripSong(songId string, token string, storefront string, mediaUs
 	}
 
 	songData := manifest.Data[0]
+	if len(songData.Relationships.Albums.Data) == 0 {
+		fmt.Println("No album found for song:", songId)
+		return errors.New("no album for song " + songId)
+	}
 	albumId := songData.Relationships.Albums.Data[0].ID
 
 	// Use album approach but only download the specific song

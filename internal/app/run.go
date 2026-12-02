@@ -47,11 +47,16 @@ func Main() {
 	// Invoked by --update on the freshly installed binary, so migration uses that release's config.yaml.example.
 	pflag.BoolVar(&r.Flags.MigrateConfig, "migrate-config", false, "Add options introduced by this version to the config file")
 	_ = pflag.CommandLine.MarkHidden("migrate-config")
+	pflag.StringVar(&r.Flags.UpdateLibrary, "update-library", "", `Compare .m4a/.flac files under DIR with current config and Apple Music metadata; patch tags/lyrics/covers and convert leftover ALAC m4a in place, never re-downloading (use "." for current directory)`)
+	pflag.BoolVar(&r.Flags.ForceLyrics, "force-lyrics", false, `With --update-library, re-fetch lyrics even when local lyrics already have word tags (e.g. after changing lyrics extra/format config)`)
+	pflag.StringVar(&r.Flags.FixPlaylists, "fix-playlists", "", `Rebuild playlist-downloaded files under DIR into artist/album folders with album covers`)
 
 	pflag.Usage = func() {
 		prog := progName()
 		fmt.Fprintf(os.Stderr, "Usage: %s [options] [url1 url2 ...]\n", prog)
 		fmt.Fprintf(os.Stderr, "Search Usage: %s --search [album|song|artist] [query]\n", prog)
+		fmt.Fprintf(os.Stderr, "Update Usage: %s --update-library [dir]\n", prog)
+		fmt.Fprintf(os.Stderr, "Fix Usage: %s --fix-playlists [dir]\n", prog)
 		fmt.Println("\nOptions:")
 		pflag.PrintDefaults()
 	}
@@ -126,6 +131,22 @@ func Main() {
 			fmt.Println("Failed to get token.")
 			return
 		}
+	}
+
+	if r.Flags.UpdateLibrary != "" {
+		if err := r.UpdateLibrary(r.Flags.UpdateLibrary, token); err != nil {
+			fmt.Printf("Update library failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if r.Flags.FixPlaylists != "" {
+		if err := r.FixPlaylists(r.Flags.FixPlaylists, token); err != nil {
+			fmt.Printf("Fix playlists failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	args := pflag.Args()
@@ -318,4 +339,3 @@ func progName() string {
 	}
 	return "amdl"
 }
-
