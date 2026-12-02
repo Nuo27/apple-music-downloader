@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (r *Runner) writeCover(sanAlbumFolder, name string, url string) (string, error) {
@@ -31,6 +32,10 @@ func (r *Runner) writeCover(sanAlbumFolder, name string, url string) (string, er
 		covPath = filepath.Join(sanAlbumFolder, name+"."+ext)
 	} else {
 		covPath = filepath.Join(sanAlbumFolder, name+"."+r.Config.Metadata.Artwork.Format)
+	}
+	// 已存在的封面直接复用,避免同一专辑多曲/重跑时重复下载
+	if exists, _ := fileExists(covPath); exists {
+		return covPath, nil
 	}
 	if r.Config.Metadata.Artwork.Format == "png" {
 		re := regexp.MustCompile(`\{w\}x\{h\}`)
@@ -245,9 +250,19 @@ func (r *Runner) writeMP4Tags(track *model.Track, lrc string) error {
 		t.ItunesAdvisory = mp4tag.ItunesAdvisoryNone
 	}
 
-	mp4, err := mp4tag.Open(track.SavePath)
-	if err != nil {
-		return err
+	// 刚下载完的大文件可能被杀软/索引服务短暂占用,Open 重试几次;
+	// Write 失败不重试——它中途失败时文件已截断,重试只会更糟
+	var mp4 *mp4tag.MP4
+	var err error
+	for attempt := 0; ; attempt++ {
+		mp4, err = mp4tag.Open(track.SavePath)
+		if err == nil {
+			break
+		}
+		if attempt >= 2 {
+			return err
+		}
+		time.Sleep(time.Duration(attempt+1) * time.Second)
 	}
 	defer mp4.Close()
 	err = mp4.Write(t, []string{})

@@ -118,9 +118,13 @@ func TestWriteCoverFailurePreservesExisting(t *testing.T) {
 	defer server.Close()
 	download.Client = server.Client()
 
-	_, err := r.writeCover(dir, "cover", server.URL+"/image/{w}x{h}.jpg")
-	if err == nil {
-		t.Fatal("writeCover() error = nil, want failure")
+	// 已存在的封面直接复用:不发起下载、不改动文件
+	covPath, err := r.writeCover(dir, "cover", server.URL+"/image/{w}x{h}.jpg")
+	if err != nil {
+		t.Fatalf("writeCover() with existing cover = %v, want nil", err)
+	}
+	if covPath != existing {
+		t.Fatalf("writeCover() = %q, want %q", covPath, existing)
 	}
 	data, readErr := os.ReadFile(existing)
 	if readErr != nil {
@@ -128,6 +132,11 @@ func TestWriteCoverFailurePreservesExisting(t *testing.T) {
 	}
 	if string(data) != "old" {
 		t.Fatalf("existing cover changed to %q", string(data))
+	}
+
+	// 无既有封面时下载失败要报错
+	if _, err := r.writeCover(dir, "cover2", server.URL+"/image/{w}x{h}.jpg"); err == nil {
+		t.Fatal("writeCover() error = nil, want failure")
 	}
 }
 
@@ -161,4 +170,3 @@ func TestGetProgName(t *testing.T) {
 		}
 	}
 }
-

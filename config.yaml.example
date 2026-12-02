@@ -60,6 +60,7 @@ metadata:
   lyrics:
     save-file: false                      # Save .lrc file to disk
     embed: true                           # Embed lyrics directly into audio container tags
+    save-basic: false                     # Also save a line-level copy as <song>.basic.lrc alongside word-by-word lyrics (requires save-file, effective when type is "syllable-lyrics")
     type: "lyrics"                        # Lyrics type: "lyrics" (standard line-by-line) or "syllable-lyrics" (word-by-word)
     format: "lrc"                         # Lyrics file format: "lrc" or "ttml"
     extra: ""                             # Additional lyric options: "translation" or "pronunciation" (when available)
@@ -93,3 +94,11 @@ convert:
   skip-lossy-to-lossless: true            # Skip converting detected lossy sources to lossless formats (e.g. flac/wav)
   check-bad-alac: false                   # Check and report if downloaded ALAC audio stream is damaged
   delete-bad-alac: false                  # Automatically delete damaged ALAC files
+
+# ------------------------------------------------------------------------------
+# 6. Web UI Settings
+# ------------------------------------------------------------------------------
+webui:
+  port: 8080                           # Web UI listen port (auto-falls over to +1..+5 when occupied)
+  region: ""                           # Preferred artist-page name locale (e.g. "cn" = Chinese titles, fallback to original); content region follows links
+  confirm-exit: true                   # Confirm before closing with unfinished jobs; jobs are saved and resume on next start (false = refuse to close while jobs are active)

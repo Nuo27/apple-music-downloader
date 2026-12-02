@@ -53,6 +53,44 @@ func GetSongResp(storefront string, id string, language string, token string) (*
 	return obj, nil
 }
 
+// SongsByISRC queries the catalog for songs carrying a given ISRC, which
+// identifies the recording exactly.
+func SongsByISRC(storefront, isrc, language, token string) ([]SongRespData, error) {
+	var err error
+	if token == "" {
+		token, err = GetToken()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	req, err := http.NewRequest("GET", fmt.Sprintf("https://amp-api.music.apple.com/v1/catalog/%s/songs", storefront), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", token))
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+	req.Header.Set("Origin", "https://music.apple.com")
+	query := url.Values{}
+	query.Set("filter[isrc]", isrc)
+	query.Set("limit", "10")
+	query.Set("l", language)
+	req.URL.RawQuery = query.Encode()
+	do, err := download.Client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer do.Body.Close()
+	if do.StatusCode != http.StatusOK {
+		return nil, errors.New(do.Status)
+	}
+	obj := new(SongResp)
+	if err := json.NewDecoder(do.Body).Decode(&obj); err != nil {
+		return nil, err
+	}
+	return obj.Data, nil
+}
+
 type SongResp struct {
 	Href string         `json:"href"`
 	Next string         `json:"next"`

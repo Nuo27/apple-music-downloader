@@ -3,6 +3,7 @@ package lyrics
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -46,6 +47,19 @@ func getSongLyrics(songId string, liteServer string, lrcType string, language st
 		return "", err
 	}
 	return lyrics, nil
+}
+
+var wordTagPattern = regexp.MustCompile(`<\d+:\d{2}\.\d{2}>`)
+
+// StripWordTags removes inline <mm:ss.cc> word timestamps from an enhanced
+// (word-by-word) LRC, yielding the equivalent line-level LRC.
+func StripWordTags(lrc string) string {
+	return wordTagPattern.ReplaceAllString(lrc, "")
+}
+
+// HasWordTags reports whether the LRC carries word-by-word timestamps.
+func HasWordTags(lrc string) bool {
+	return wordTagPattern.MatchString(lrc)
 }
 
 // TtmlToLrc converts TTML lyrics into plain LRC. Word timing is delegated to

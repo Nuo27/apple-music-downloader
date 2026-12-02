@@ -272,6 +272,26 @@ func TestConventSyllableTTMLToLRCWithBackgroundReplacement(t *testing.T) {
 	}
 }
 
+func TestStripWordTags(t *testing.T) {
+	enhanced := "[00:26.66]<00:26.66>说不上为什<00:28.24>么 <00:29.19>我变得很主<00:30.79>动<00:31.46>\n" +
+		"[00:07.43]<00:07.43>Don't <00:07.98>rush <00:08.70>"
+	want := "[00:26.66]说不上为什么 我变得很主动\n" +
+		"[00:07.43]Don't rush "
+	if got := StripWordTags(enhanced); got != want {
+		t.Fatalf("StripWordTags()\n got: %q\nwant: %q", got, want)
+	}
+
+	lineTimed := "[00:26.66]說不上為什麼 我變得很主動\n[00:31.67]若愛上一個人"
+	if got := StripWordTags(lineTimed); got != lineTimed {
+		t.Fatalf("StripWordTags() on line-level LRC changed it: %q", got)
+	}
+
+	plainText := "[00:10.00]a <3 b <not a tag>"
+	if got := StripWordTags(plainText); got != plainText {
+		t.Fatalf("StripWordTags() altered non-tag text: %q", got)
+	}
+}
+
 func TestParseTTMLTime(t *testing.T) {
 	tests := []struct {
 		value string

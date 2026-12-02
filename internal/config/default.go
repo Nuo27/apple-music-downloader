@@ -41,11 +41,12 @@ func Default() Config {
 		},
 		Metadata: MetadataConfig{
 			Lyrics: LyricsConfig{
-				SaveFile: false,
-				Embed:    true,
-				Type:     "lyrics",
-				Format:   "lrc",
-				Extra:    "",
+				SaveFile:  false,
+				Embed:     true,
+				SaveBasic: false,
+				Type:      "lyrics",
+				Format:    "lrc",
+				Extra:     "",
 			},
 			Artwork: ArtworkConfig{
 				Embed:         true,

@@ -25,6 +25,9 @@ type Flags struct {
 	Yes            bool
 	ForceUpdate    bool
 	MigrateConfig  bool
+	UpdateLibrary  string
+	ForceLyrics    bool
+	FixPlaylists   string
 }
 
 type State struct {
