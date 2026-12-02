@@ -14,7 +14,7 @@ func (r *Runner) saveAnimatedArtwork(dir string, squareVideoURL string, tallVide
 			fmt.Printf("no motion video square: %v\n", err)
 		}
 		if r.Config.Metadata.Artwork.EmbyAnimated {
-			cmd := exec.Command("ffmpeg", "-i", filepath.Join(dir, "square_animated_artwork.mp4"), "-vf", "scale=440:-1", "-r", "24", "-f", "gif", filepath.Join(dir, "folder.jpg"))
+			cmd := hideConsole(exec.Command(r.Config.Convert.FFmpegPath, "-i", filepath.Join(dir, "square_animated_artwork.mp4"), "-vf", "scale=440:-1", "-r", "24", "-f", "gif", filepath.Join(dir, "folder.jpg")))
 			if err := cmd.Run(); err != nil {
 				fmt.Printf("animated artwork square to gif err: %v\n", err)
 			}
@@ -42,7 +42,7 @@ func (r *Runner) downloadAnimatedArtwork(dir string, orientation string, videoUR
 		return nil
 	}
 	fmt.Printf("Animation Artwork %s Downloading...\n", orientation)
-	cmd := exec.Command("ffmpeg", "-loglevel", "quiet", "-y", "-i", videoURL, "-c", "copy", output)
+	cmd := hideConsole(exec.Command(r.Config.Convert.FFmpegPath, "-loglevel", "quiet", "-y", "-i", videoURL, "-c", "copy", output))
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("download animated artwork: %w", err)
 	}

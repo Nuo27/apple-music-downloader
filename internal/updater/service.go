@@ -201,7 +201,7 @@ func runMigrationInBinary(exePath, configFile string, autoYes bool) error {
 		args = append(args, "--yes")
 	}
 
-	cmd := exec.Command(exePath, args...)
+	cmd := hideConsole(exec.Command(exePath, args...))
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

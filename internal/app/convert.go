@@ -1,9 +1,9 @@
 package app
 
 import (
+	"amdl/internal/model"
 	"bytes"
 	"fmt"
-	"amdl/internal/model"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -139,7 +139,7 @@ func (r *Runner) convertIfNeeded(track *model.Track) {
 	}
 
 	fmt.Printf("Converting -> %s ...\n", targetFmt)
-	cmd := exec.Command(r.Config.Convert.FFmpegPath, args...)
+	cmd := hideConsole(exec.Command(r.Config.Convert.FFmpegPath, args...))
 	var stderr bytes.Buffer
 	if r.Config.Convert.CheckBadALAC {
 		cmd.Stderr = &stderr
