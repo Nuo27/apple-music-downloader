@@ -100,10 +100,11 @@ func initJobObject() {
 		log.Println("JobObject 创建失败:", err)
 		return
 	}
-	info := windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{
-		LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-	}
-	if _, err := windows.SetInformationJobObject(h, windows.JobObjectBasicLimitInformation,
+	// 386/WOW64 下 x/sys 的 BASIC 结构体布局不被本机接受(web.log 里长期报
+	// "参数不正确");EXTENDED 是等价超集且布局正确,经本机探针实测可用
+	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
+	if _, err := windows.SetInformationJobObject(h, windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		log.Println("JobObject 设置失败:", err)
 		return
@@ -1838,6 +1839,22 @@ func urlParse(raw string) (*url.URL, error) {
 
 // ---------- 启动 ----------
 
+// requirePOST 只放行同源 POST:本服务监听 127.0.0.1 且无鉴权,浏览器里任何
+// 网页都能对写接口盲打(fetch 发 text/plain 可绕过 CORS 预检);跨源一律拒绝。
+func requirePOST(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host && o != "https://"+r.Host {
+			http.Error(w, "cross-origin denied", http.StatusForbidden)
+			return
+		}
+		h(w, r)
+	}
+}
+
 func main() {
 	exe, _ := os.Executable()
 	dir := filepath.Dir(exe)
@@ -1878,18 +1895,18 @@ func main() {
 	mux.HandleFunc("/api/status", handleStatus)
 	mux.HandleFunc("/api/analyze", handleAnalyze)
 	mux.HandleFunc("/api/search", handleSearch)
-	mux.HandleFunc("/api/download", handleDownload)
+	mux.HandleFunc("/api/download", requirePOST(handleDownload))
 	mux.HandleFunc("/api/jobs", handleJobs)
-	mux.HandleFunc("/api/jobs/clear", handleJobsClear)
-	mux.HandleFunc("/api/jobs/cancel", handleJobCancel)
-	mux.HandleFunc("/api/backend/start", handleBackendStart)
-	mux.HandleFunc("/api/backend/stop", handleBackendStop)
+	mux.HandleFunc("/api/jobs/clear", requirePOST(handleJobsClear))
+	mux.HandleFunc("/api/jobs/cancel", requirePOST(handleJobCancel))
+	mux.HandleFunc("/api/backend/start", requirePOST(handleBackendStart))
+	mux.HandleFunc("/api/backend/stop", requirePOST(handleBackendStop))
 	mux.HandleFunc("/api/backend/log", handleBackendLog)
 	mux.HandleFunc("/api/config", handleConfigGet)
 	mux.HandleFunc("/api/config/values", handleConfigValuesGet)
-	mux.HandleFunc("/api/config/values/save", handleConfigValuesSet)
-	mux.HandleFunc("/api/restart", handleRestart)
-	mux.HandleFunc("/api/shutdown", handleShutdown)
+	mux.HandleFunc("/api/config/values/save", requirePOST(handleConfigValuesSet))
+	mux.HandleFunc("/api/restart", requirePOST(handleRestart))
+	mux.HandleFunc("/api/shutdown", requirePOST(handleShutdown))
 	mux.HandleFunc("/api/library", handleLibrary)
 
 	// 从配置端口起最多试 6 个,够覆盖本机冲突场景
