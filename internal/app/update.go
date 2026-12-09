@@ -89,6 +89,10 @@ func (r *Runner) UpdateLibrary(dir, token string) error {
 
 	fmt.Printf("Update finished: %d/%d updated | %d up to date | %d unmatched | %d errors\n",
 		changed, len(files), upToDate, unmatched, errored)
+	// 有失败就以非零码退出,webui 的 update 任务靠子进程退出码判定成败
+	if errored > 0 {
+		return fmt.Errorf("%d/%d files failed", errored, len(files))
+	}
 	return nil
 }
 
@@ -180,6 +184,10 @@ func (r *Runner) updateFlac(path string, probe probeAudioResult, token string, a
 
 	audio := matchableTags(path, probe.tags)
 	songID, err := r.resolveSongID(audio, token)
+	if err != nil && !errors.Is(err, errNoMatch) {
+		// 网络/鉴权故障不是"匹配不上",原样上报,别让 API 故障被统计成 unmatched
+		return fmt.Errorf("resolve song: %w", err)
+	}
 	if err != nil {
 		songID, err = r.resolveSongViaSibling(path, token)
 		if err != nil {
@@ -291,12 +299,16 @@ func (r *Runner) updateSidecars(path, token string, probe probeAudioResult) erro
 
 	audio := matchableTags(path, probe.tags)
 	songID, err := r.resolveSongID(audio, token)
+	if err != nil && !errors.Is(err, errNoMatch) {
+		return fmt.Errorf("resolve song: %w", err)
+	}
 	if err != nil {
 		songID, err = r.resolveSongViaSibling(path, token)
 		if err != nil {
 			return fmt.Errorf("%w: %s — %s", errNoMatch, audio.artist, audio.title)
 		}
 	}
+
 	if needLyrics {
 		if fetched, err := r.fetchLyrics(songID, token); err == nil {
 			lrc = fetched

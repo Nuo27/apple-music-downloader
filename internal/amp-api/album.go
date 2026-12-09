@@ -50,6 +50,11 @@ func GetAlbumResp(storefront string, id string, language string, token string) (
 	if err != nil {
 		return nil, err
 	}
+	// 上游可能 200 但 data 为空;所有调用方(含 model.Album.GetResp)都直接
+	// 取 Data[0],在源头拦截,避免整个进程 panic
+	if len(obj.Data) == 0 {
+		return nil, fmt.Errorf("album %s: response has no data", id)
+	}
 	if len(obj.Data[0].Relationships.Tracks.Next) > 0 {
 		next := obj.Data[0].Relationships.Tracks.Next
 		for {
@@ -134,6 +139,11 @@ func GetAlbumRespByHref(href string, language string, token string) (*AlbumResp,
 	err = json.NewDecoder(do.Body).Decode(&obj)
 	if err != nil {
 		return nil, err
+	}
+	// 上游可能 200 但 data 为空;所有调用方(含 model.Album.GetResp)都直接
+	// 取 Data[0],在源头拦截,避免整个进程 panic
+	if len(obj.Data) == 0 {
+		return nil, fmt.Errorf("albums %s: response has no data", href)
 	}
 	if len(obj.Data[0].Relationships.Tracks.Next) > 0 {
 		next := obj.Data[0].Relationships.Tracks.Next

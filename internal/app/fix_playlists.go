@@ -86,6 +86,10 @@ func (r *Runner) FixPlaylists(dir, token string) error {
 		fmt.Println("  [conflict]", c)
 	}
 	r.cleanPlaylistDirs(dir)
+	// 有失败就以非零码退出,webui 的任务靠子进程退出码判定成败
+	if errored > 0 {
+		return fmt.Errorf("%d/%d files failed", errored, len(files))
+	}
 	return nil
 }
 
@@ -96,6 +100,10 @@ func (r *Runner) fixPlaylistFile(path, token string) error {
 		return fmt.Errorf("read tags: %w", err)
 	}
 	songID, err := r.resolveSongID(tags, token)
+	if err != nil && !errors.Is(err, errNoMatch) {
+		// 网络/鉴权故障不是"匹配不上",原样上报,别让 API 故障被统计成 unmatched
+		return fmt.Errorf("resolve song: %w", err)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %s — %s", errNoMatch, tags.artist, tags.title)
 	}
@@ -156,10 +164,8 @@ func (r *Runner) fixPlaylistFile(path, token string) error {
 		return fmt.Errorf("download cover: %w", err)
 	}
 
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
+	// 不恢复旧 mtime:重封装后内容已变(嵌入封面),播放器靠 mtime 判断
+	// 是否重读标签,与 update.go remuxFlac 同一约定
 	tmp := filepath.Join(albumFolder, fileName+".amdl-tmp.flac")
 	_ = os.Remove(tmp)
 	args := []string{"-y", "-loglevel", "error", "-i", path, "-i", covPath,
@@ -174,7 +180,6 @@ func (r *Runner) fixPlaylistFile(path, token string) error {
 		os.Remove(tmp)
 		return fmt.Errorf("move: %w", err)
 	}
-	_ = os.Chtimes(target, info.ModTime(), info.ModTime())
 
 	// 同名歌词 sidecar 跟随迁移(直接按名检查,不走 glob——曲名里的
 	// 方括号会被当作 glob 元字符导致漏迁)

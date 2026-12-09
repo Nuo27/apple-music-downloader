@@ -50,6 +50,10 @@ func GetSongResp(storefront string, id string, language string, token string) (*
 	if err != nil {
 		return nil, err
 	}
+	// 上游可能 200 但 data 为空;所有调用方都直接取 Data[0],在源头拦截
+	if len(obj.Data) == 0 {
+		return nil, fmt.Errorf("song %s: response has no data", id)
+	}
 	return obj, nil
 }
 
@@ -73,7 +77,9 @@ func SongsByISRC(storefront, isrc, language, token string) ([]SongRespData, erro
 	req.Header.Set("Origin", "https://music.apple.com")
 	query := url.Values{}
 	query.Set("filter[isrc]", isrc)
-	query.Set("limit", "10")
+	// ponytail: 无翻页;同一 ISRC 出现在多张合辑时超过 limit 的版本匹配不到,
+	// limit 给到 50 缓解,仍漏时再按 obj.Next 翻页
+	query.Set("limit", "50")
 	query.Set("l", language)
 	req.URL.RawQuery = query.Encode()
 	do, err := download.Client.Do(req)

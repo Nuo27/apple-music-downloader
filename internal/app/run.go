@@ -50,6 +50,9 @@ func Main() {
 	pflag.StringVar(&r.Flags.UpdateLibrary, "update-library", "", `Compare .m4a/.flac files under DIR with current config and Apple Music metadata; patch tags/lyrics/covers and convert leftover ALAC m4a in place, never re-downloading (use "." for current directory)`)
 	pflag.BoolVar(&r.Flags.ForceLyrics, "force-lyrics", false, `With --update-library, re-fetch lyrics even when local lyrics already have word tags (e.g. after changing lyrics extra/format config)`)
 	pflag.StringVar(&r.Flags.FixPlaylists, "fix-playlists", "", `Rebuild playlist-downloaded files under DIR into artist/album folders with album covers`)
+	// 用法行写的是 [dir](可省略):不带值时默认当前目录
+	pflag.Lookup("update-library").NoOptDefVal = "."
+	pflag.Lookup("fix-playlists").NoOptDefVal = "."
 
 	pflag.Usage = func() {
 		prog := progName()
@@ -129,7 +132,8 @@ func Main() {
 			token = strings.Replace(r.Config.General.AuthorizationToken, "Bearer ", "", -1)
 		} else {
 			fmt.Println("Failed to get token.")
-			return
+			// 非零退出:webui 的任务靠子进程退出码判定成败,静默 return 会被当成成功
+			os.Exit(1)
 		}
 	}
 
