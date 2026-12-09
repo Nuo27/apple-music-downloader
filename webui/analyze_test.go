@@ -82,8 +82,17 @@ func TestAnalyzePlaylistAndQual(t *testing.T) {
 	if d.Storefront != "au" {
 		t.Errorf("storefront = %s, 名称本地化不应改变数据地区", d.Storefront)
 	}
-	if len(d.Albums) == 0 {
-		t.Errorf("歌手页无专辑")
+	totalItems := 0
+	for _, s := range d.Sections {
+		for i := 1; i < len(s.Items); i++ {
+			if s.Items[i-1].Date < s.Items[i].Date {
+				t.Errorf("分区 %s 未按时间从新到旧: %q 后于 %q", s.Key, s.Items[i-1].Date, s.Items[i].Date)
+			}
+		}
+		totalItems += len(s.Items)
+	}
+	if totalItems == 0 {
+		t.Errorf("歌手页无发行")
 	}
 	if len(d.Tracks) <= 100 {
 		t.Errorf("热门歌曲仅 %d 首(top-songs 翻页未跟进?)", len(d.Tracks))
@@ -109,9 +118,11 @@ func TestAnalyzePlaylistAndQual(t *testing.T) {
 		t.Errorf("首曲未本地化: %q", d.Tracks[0].Title)
 	}
 	cnAlbs := 0
-	for _, a := range d.Albums {
-		if cjk(a.Title) {
-			cnAlbs++
+	for _, s := range d.Sections {
+		for _, it := range s.Items {
+			if cjk(it.Title) {
+				cnAlbs++
+			}
 		}
 	}
 	if cnAlbs == 0 {
@@ -123,8 +134,8 @@ func TestAnalyzePlaylistAndQual(t *testing.T) {
 			break
 		}
 	}
-	t.Logf("歌手 %q storefront=%s, 专辑 %d 张(中文 %d), 歌曲 %d 首, 首曲 %q(%q)",
-		d.Title, d.Storefront, len(d.Albums), cnAlbs, len(d.Tracks), d.Tracks[0].Title, d.Tracks[0].AlbumName)
+	t.Logf("歌手 %q storefront=%s, 分区 %d 个/发行 %d 条(中文 %d), 歌曲 %d 首, 首曲 %q(%q)",
+		d.Title, d.Storefront, len(d.Sections), totalItems, cnAlbs, len(d.Tracks), d.Tracks[0].Title, d.Tracks[0].AlbumName)
 
 	// 专辑页名称本地化:au 专辑(七里香)标题与曲名优先中文,数据/下载地区仍 au
 	e := analyze("https%3A%2F%2Fmusic.apple.com%2Fau%2Falbum%2Fx%2F1721450027")

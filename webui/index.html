@@ -82,35 +82,32 @@ header h1 span { color: var(--accent); }
 #inputRow svg { position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
   opacity: .5; pointer-events: none; }
 
-/* 搜索联想与 Enter 搜索结果行:同一套行渲染,CSS 共用,图标尺寸分档 */
-#sug { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 20;
-  border-radius: var(--r-inner); padding: 6px; display: none;
-  max-height: 60vh; overflow-y: auto; animation: up .25s var(--spring);
-  box-shadow: var(--shadow-pop); }
+/* 搜索联想面板:页面内容区的一个视图,非弹层,不遮挡任何内容 */
+#sug { width: min(860px, 100%); border-radius: var(--r-card); padding: 10px;
+  margin-top: 20px; animation: up .25s var(--spring); }
 .sres { display: flex; flex-direction: column; text-align: left; }
 .sitem, .sug-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px;
   border-radius: 12px; cursor: pointer; }
-.sug-item { padding: 8px 10px; border-radius: 10px; }
+.sug-item { padding: 10px 12px; border-radius: 12px; }
 .sitem { font: inherit; color: inherit; background: none; border: none; width: 100%; }
 .sitem:hover, .sug-item:hover, .sug-item.hl { background: var(--glass-bg-hover); }
 .sitem img, .sitem .ico, .sug-item img, .sug-item .ico { border-radius: 8px; flex-shrink: 0;
   object-fit: cover; background: var(--glass-bg-hover);
   display: flex; align-items: center; justify-content: center; }
-.sug-item img, .sug-item .ico { width: 36px; height: 36px; font-size: 15px; }
-.sitem img, .sitem .ico { width: 44px; height: 44px; font-size: 18px; }
+.sug-item img, .sug-item .ico, .sitem img, .sitem .ico { width: 44px; height: 44px; font-size: 18px; }
 .sitem .t, .sug-item .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
-.sug-item .t { font-size: 14px; } .sitem .t { font-size: 15px; }
+.sug-item .t, .sitem .t { font-size: 15px; }
 .sitem .a, .sug-item .a { font-size: 12px; color: var(--text-2); overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
 .sitem .k, .sug-item .k { margin-left: auto; flex-shrink: 0; font-size: 11px; font-weight: 600;
   color: var(--text-2); padding: 3px 9px; border-radius: var(--r-pill);
   background: rgba(0,0,0,.25); border: 1px solid var(--glass-border); }
-.sug-empty { padding: 14px; text-align: center; font-size: 13px; color: var(--text-2); }
+.sug-empty { padding: 24px; text-align: center; font-size: 13px; color: var(--text-2); }
 
 /* 结果卡 */
 #card { width: min(860px, 100%); border-radius: var(--r-card); padding: 28px;
-  margin-top: 20px; display: none; animation: up .45s var(--spring); }
+  margin-top: 20px; animation: up .45s var(--spring); }
 @keyframes up { from { opacity: 0; transform: translateY(16px); } }
 
 /* 统一页头:封面虚化全宽背景 + 前景信息(专辑/歌单/单曲/MV 页),与歌手页同语言 */
@@ -159,7 +156,7 @@ header h1 span { color: var(--accent); }
 .tdl:hover { color: var(--accent); background: rgba(250,45,72,.14); }
 .trk-head { display: flex; justify-content: space-between; align-items: center;
   padding: 8px 14px; font-size: 13px; color: var(--text-2); position: sticky; top: 0;
-  backdrop-filter: blur(12px); background: rgba(0,0,0,.15); border-radius: 10px 10px 0 0; }
+  background: rgb(13,13,18); border-radius: 10px 10px 0 0; }
 
 /* 操作行 */
 .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -184,7 +181,7 @@ header h1 span { color: var(--accent); }
 #dlBtn:disabled { opacity: .5; cursor: default; transform: none; }
 
 /* 歌手页:hero 头图 / 分区标题 / 最新发行 / 方形专辑卡 / 两行热门歌曲 */
-#albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+.albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 18px; }
 .alb { display: flex; flex-direction: column; gap: 8px; cursor: pointer;
   font: inherit; color: inherit; text-align: left; background: none; border: none;
@@ -268,11 +265,11 @@ header h1 span { color: var(--accent); }
 
 /* 其他 */
 #loading { width: min(860px,100%); text-align: center; padding: 40px; margin-top: 20px;
-  border-radius: var(--r-card); display: none; color: var(--text-2); font-size: 14px; }
+  border-radius: var(--r-card); color: var(--text-2); font-size: 14px; }
 
 /* 空态首页引导 */
 #empty { width: min(860px, 100%); border-radius: var(--r-card); padding: 36px 28px;
-  margin-top: 20px; display: none; animation: up .5s .1s var(--spring) both; }
+  margin-top: 20px; animation: up .5s .1s var(--spring) both; }
 .ehint { text-align: center; font-size: 15px; margin-bottom: 20px; }
 .etypes { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: center;
   font-size: 13px; color: var(--text-2); }
@@ -284,6 +281,13 @@ header h1 span { color: var(--accent); }
   background: var(--glass-bg-hover); border: 1px solid var(--glass-border); cursor: pointer;
   transition: transform .2s var(--spring); }
 .elnk:hover { transform: scale(1.04); }
+
+/* 搜索结果页 */
+#searchBox { width: min(860px, 100%); border-radius: var(--r-card); padding: 24px 28px;
+  margin-top: 20px; animation: up .45s var(--spring); }
+.shead { display: flex; align-items: baseline; gap: 12px; padding: 0 4px 14px; }
+.shead .sq { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.shead .sc { font-size: 13px; color: var(--text-2); }
 
 /* 队列空态 */
 .qempty { text-align: center; padding: 48px 0; color: var(--text-2); }
@@ -414,12 +418,13 @@ dialog h3 { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
   <input id="urlInput" role="combobox" aria-expanded="false" aria-controls="sug"
     aria-autocomplete="list" aria-label="搜索或粘贴链接"
     placeholder="粘贴链接或搜索单曲 / 专辑 / 歌单 / 歌手" spellcheck="false" autocomplete="off">
-  <div id="sug" class="glass" role="listbox" aria-label="搜索建议"></div>
 </div>
 
 <div id="empty" class="glass"></div>
-<div id="loading" class="glass"><span class="spin"></span>正在分析链接…</div>
-<div id="card" class="glass"></div>
+<div id="loading" class="glass" hidden><span class="spin"></span>正在分析链接…</div>
+<div id="card" class="glass" hidden></div>
+<div id="searchBox" class="glass" hidden></div>
+<div id="sug" class="glass" role="listbox" aria-label="搜索建议" hidden></div>
 
 <dialog id="qmodal" aria-labelledby="qmTitle"><div class="box glass">
   <div class="b-head"><h3 id="qmTitle">正在下载</h3>
@@ -477,14 +482,13 @@ $('#urlInput').addEventListener('paste', () => setTimeout(() => {
 let sugItems = [], sugHl = -1, sugT, sugSeq = 0;
 const kindIcon = { song: '🎵', album: '💿', playlist: '📋', artist: '👤' };
 
-function hideSug() { sugSeq++; clearTimeout(sugT); $('#sug').style.display = 'none'; sugHl = -1;
+function hideSug() { sugSeq++; clearTimeout(sugT); sugHl = -1;
   $('#urlInput').setAttribute('aria-expanded', 'false'); }
 function pickSug(i) {
   const it = sugItems[i];
   if (!it) return;
-  $('#urlInput').value = it.url;
   hideSug();
-  analyze();
+  analyze(it.url);
 }
 // 联想面板与 Enter 搜索结果页共用的行渲染
 const resultItemHtml = it => `
@@ -495,15 +499,16 @@ const resultItemHtml = it => `
   <span class="k">${typeLabel[it.kind] || it.kind}</span>`;
 
 function renderSug() {
-  const box = $('#sug');
-  box.innerHTML = sugItems.length ? sugItems.map((it, i) => `
+  const box = $('#sug'), term = $('#urlInput').value.trim();
+  box.innerHTML = sugItems.length
+    ? `<div class="shead"><span class="sq">“${esc(term)}”</span><span class="sc">联想 · Enter 查看全部</span></div>` +
+      sugItems.map((it, i) => `
     <div class="sug-item${i === sugHl ? ' hl' : ''}" role="option" aria-selected="${i === sugHl}" data-i="${i}">
       ${resultItemHtml(it)}</div>`).join('')
     : '<div class="sug-empty">无结果</div>';
   box.querySelectorAll('.sug-item').forEach(el =>
     el.onmousedown = e => { e.preventDefault(); pickSug(+el.dataset.i); });
   box.querySelector('.hl')?.scrollIntoView({ block: 'nearest' });
-  box.style.display = 'block';
   $('#urlInput').setAttribute('aria-expanded', 'true');
 }
 async function suggest() {
@@ -518,55 +523,68 @@ async function suggest() {
   } catch {}
 }
 
-// Enter 搜索:完整结果列表渲染进 #empty 区,点击条目进详情;Esc/清空输入恢复
+// 内容区视图:空态引导 / 加载中 / 链接详情 / 搜索结果 / 输入联想
+// 同一时间只显示一个面板,后到视图替换先到;输入框文本永不被程序改写
+let view = 'empty', prevView = null;
+const VIEW_PANEL = { empty: '#empty', loading: '#loading', link: '#card', search: '#searchBox', suggest: '#sug' };
+function showView(v) {
+  view = v;
+  for (const [name, sel] of Object.entries(VIEW_PANEL))
+    $(sel).hidden = name !== v;
+  renderBack();
+}
+// 关闭联想预览,恢复开始输入前所在视图
+function closeSuggest() { hideSug(); showView(prevView || 'empty'); }
+
+// Enter 搜索:完整结果渲染进 #searchBox 搜索面板
 let searchSeq = 0;
 async function searchView(term) {
   hideSug();
-  const box = $('#empty');
-  $('#card').style.display = 'none';
-  const bb = $('#backBtn'); if (bb) bb.style.display = 'none';
+  const box = $('#searchBox');
   box.innerHTML = `<div class="ehint">搜索“${esc(term)}”…</div>`;
-  box.style.display = 'block';
+  showView('search');
   const seq = ++searchSeq;
   try {
     const j = await (await fetch('/api/search?term=' + encodeURIComponent(term) + '&limit=25')).json();
     if (seq !== searchSeq) return;
     const items = Array.isArray(j) ? j : [];
     box.innerHTML = items.length
-      ? `<div class="sres">` + items.map(it => `
-        <button type="button" class="sitem" data-u="${esc(it.url)}">${resultItemHtml(it)}</button>`).join('') + `</div>`
+      ? `<div class="shead"><span class="sq">“${esc(term)}”</span><span class="sc">${items.length} 条结果</span></div>
+        <div class="sres">` + items.map(it => `
+          <button type="button" class="sitem" data-u="${esc(it.url)}">${resultItemHtml(it)}</button>`).join('') + `</div>`
       : `<div class="ehint">没有找到“${esc(term)}”的相关结果</div>`;
-    box.querySelectorAll('.sitem').forEach(el => el.onclick = () => {
-      $('#urlInput').value = el.dataset.u;
-      analyze(el.dataset.u);
-    });
+    box.querySelectorAll('.sitem').forEach(el => el.onclick = () => analyze(el.dataset.u));
   } catch (e) {
-    if (seq === searchSeq) { toast('搜索失败: ' + e.message, true); showResults(); }
+    if (seq === searchSeq) {
+      toast('搜索失败: ' + e.message, true);
+      box.innerHTML = `<div class="ehint">搜索失败: ${esc(e.message)}</div>`;
+    }
   }
 }
 $('#urlInput').addEventListener('input', () => {
   const v = $('#urlInput').value.trim();
   clearTimeout(sugT);
   searchSeq++;  // 作废进行中的 Enter 搜索渲染
-  if (!v) { hideSug(); showResults(); return; }
-  if (isUrl(v)) { hideSug(); return; }
-  // 开始新搜索就收起旧结果卡片与返回按钮,建议面板不再与其重叠
-  $('#card').style.display = 'none';
-  $('#empty').style.display = 'none';
-  const bb = $('#backBtn'); if (bb) bb.style.display = 'none';
+  if (!v || isUrl(v)) {
+    if (view === 'suggest') closeSuggest(); else hideSug();
+    return;
+  }
+  // 联想直接呈现在页面内容区;记住开始输入前的视图,供 Esc/清空时恢复
+  if (view !== 'suggest') prevView = view;
+  sugItems = []; sugHl = -1;  // 清掉旧联想,防止加载期方向键选中陈旧条目
   $('#sug').innerHTML = '<div class="sug-empty">搜索中…</div>';
-  $('#sug').style.display = 'block';
+  showView('suggest');
   $('#urlInput').setAttribute('aria-expanded', 'true');
   sugT = setTimeout(suggest, 400);
 });
 $('#urlInput').addEventListener('keydown', e => {
-  const open = $('#sug').style.display === 'block' && sugItems.length > 0;
+  const open = view === 'suggest' && sugItems.length > 0;
   if (e.key === 'ArrowDown' && open) {
     e.preventDefault(); sugHl = (sugHl + 1) % sugItems.length; renderSug();
   } else if (e.key === 'ArrowUp' && open) {
     e.preventDefault(); sugHl = (sugHl - 1 + sugItems.length) % sugItems.length; renderSug();
   } else if (e.key === 'Escape') {
-    hideSug(); showResults();
+    if (view === 'suggest') closeSuggest(); else hideSug();
   } else if (e.key === 'Enter') {
     const v = $('#urlInput').value.trim();
     if (isUrl(v)) analyze();
@@ -574,7 +592,6 @@ $('#urlInput').addEventListener('keydown', e => {
     else if (v) searchView(v);
   }
 });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#inputRow')) hideSug(); });
 
 // 弹窗 Esc/焦点圈定/焦点还原由原生 <dialog> 负责,无需脚本
 
@@ -586,37 +603,40 @@ async function analyze(url, drill = false) {
   // 同步写浏览器历史:后退键/鼠标侧键与页面「← 返回」等效
   if (drill) { navStack.push(cur); history.pushState({ amdl: url }, '', location.href); }
   else { navStack = []; history.replaceState({ amdl: url }, '', location.href); }
-  $('#card').style.display = 'none';
-  $('#empty').style.display = 'none';
-  $('#loading').style.display = 'block';
+  const back = view;
+  showView('loading');
   try {
     const r = await fetch('/api/analyze?url=' + encodeURIComponent(url));
     const j = await r.json();
-    if (j.error) { toast(j.error, true); return; }
-    cur = j; selected = new Set((j.tracks || []).map((_, i) => i));
+    if (j.error) { toast(j.error, true); showView(back === 'suggest' ? (prevView || 'empty') : back); return; }
+    cur = j;
+    // 歌手页热门歌曲默认不勾选;专辑/歌单保持默认全选
+    selected = j.type === 'artist' ? new Set() : new Set((j.tracks || []).map((_, i) => i));
     pushRecent(j.title, url);
     render(j);
-  } catch (e) { toast('分析失败: ' + e.message, true); }
-  finally { $('#loading').style.display = 'none'; renderBack(); }
+    showView('link');
+  } catch (e) {
+    toast('分析失败: ' + e.message, true);
+    showView(back === 'suggest' ? (prevView || 'empty') : back);
+  }
 }
 
 // 页面内跳转(歌手/专辑)与返回
 let navStack = [];
 function go(kind, id) {
-  const seg = kind === 'artist' ? 'artist' : 'album';
+  const seg = kind === 'artist' ? 'artist' : kind === 'mv' ? 'music-video' : 'album';
   const url = `https://music.apple.com/${cur.storefront}/${seg}/1/${id}`;
-  $('#urlInput').value = url;
   analyze(url, true);
 }
 function navBack() {
   const prev = navStack.pop();
   if (!prev) return;
   cur = prev;
-  selected = new Set((cur.tracks || []).map((_, i) => i));
-  $('#urlInput').value = cur.url;
+  // 歌手页热门歌曲默认不勾选,与 analyze 一致
+  selected = cur.type === 'artist' ? new Set() : new Set((cur.tracks || []).map((_, i) => i));
   history.replaceState({ amdl: cur.url }, '', location.href);
   render(cur);
-  renderBack();
+  showView('link');
 }
 // 浏览器后退 = 页面返回(前进不支持,历史栈空时忽略)
 window.addEventListener('popstate', () => { if (navStack.length) navBack(); });
@@ -629,13 +649,9 @@ function renderBack() {
     b.onclick = () => history.back();
     $('#card').before(b);
   }
-  b.style.display = '';  // 搜索时隐藏过,重新渲染后恢复
+  // 返回按钮只随链接视图出现,其他视图下隐藏
+  b.style.display = view === 'link' ? '' : 'none';
   b.textContent = `← ${navStack[navStack.length - 1].title}`;
-}
-// 取消搜索(清空输入或 Esc)时恢复之前的结果卡片与返回按钮
-function showResults() {
-  if (cur) { $('#card').style.display = 'block'; renderBack(); }
-  else renderEmpty();
 }
 
 // 空态引导与最近浏览(仅会话内保存)
@@ -655,13 +671,10 @@ function renderEmpty() {
     (rec.length ? `<div class="erecent"><div class="et">最近浏览</div><div class="elinks">` +
       rec.map(r => `<button type="button" class="elnk" data-u="${esc(r.u)}">${esc(r.t)}</button>`).join('') +
       `</div></div>` : '');
-  box.querySelectorAll('.elnk').forEach(el => el.onclick = () => {
-    $('#urlInput').value = el.dataset.u;
-    analyze(el.dataset.u);
-  });
-  box.style.display = cur ? 'none' : 'block';
+  box.querySelectorAll('.elnk').forEach(el => el.onclick = () => analyze(el.dataset.u));
 }
 renderEmpty();
+showView('empty');
 
 // 卡片内点击:单曲行内下载、专辑卡进专辑页、歌手/专辑链接跳转(委托,重渲染后仍生效)
 $('#card').addEventListener('click', e => {
@@ -732,13 +745,18 @@ function render(j) {
     html += actions;
     c.innerHTML = html;
   } else if (j.type === 'artist') {
-    const latest = (j.albums || []).toSorted((a, b) => (b.year || '').localeCompare(a.year || ''))[0];
-    // 热门歌曲 = 全部歌曲按热门度排序,可勾选下载
+    // 分区(专辑/单曲&EPs/现场/合辑/MV)各区后端已按发行日从新到旧;最新发行取全局最新
+    const secLabel = { 'full-albums': '专辑', 'singles': '单曲 & EPs', 'live-albums': '现场专辑', 'compilations': '合辑', 'music-videos': 'MV' };
+    const secs = (j.sections || []).filter(s => s.items.length);
+    const gkOf = k => k === 'music-videos' ? 'mv' : 'album';
+    const all = secs.flatMap(s => s.items.map(it => ({ ...it, gk: gkOf(s.key) })));
+    const latest = all.toSorted((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    // 热门歌曲 = 全部歌曲按热门度排序;默认不勾选,按需勾选下载
     const top = j.tracks?.length ? `<h3 class="asec">热门歌曲</h3><div id="tracks" class="atracks">
-      <div class="trk-head"><label><input type="checkbox" id="allBox" checked> 全选</label>
+      <div class="trk-head"><label><input type="checkbox" id="allBox"> 全选</label>
       <span id="selCount"></span></div>` +
       j.tracks.map((t, i) => `<label class="trk atrk">
-        <input type="checkbox" class="tbox" data-i="${i}" checked>
+        <input type="checkbox" class="tbox" data-i="${i}">
         ${t.art ? `<img class="tart" src="${esc(t.art)}" loading="lazy">` : ''}
         <span class="no">${i + 1}</span>
         <span class="tt"><span class="nm2">${esc(t.title)}</span>
@@ -750,24 +768,23 @@ function render(j) {
     c.innerHTML = `
       <div class="ahero">${j.art ? `<img src="${esc(j.art)}">` : ''}
         <div class="ahero-t"><h2>${esc(j.title)}</h2>
-        <div class="asub">歌手${j.tracks?.length ? ` · ${j.tracks.length} 首歌曲` : ''}${j.albums?.length ? ` · ${j.albums.length} 张专辑` : ''}</div></div>
+        <div class="asub">歌手${j.tracks?.length ? ` · ${j.tracks.length} 首歌曲` : ''}${all.length ? ` · ${all.length} 个发行` : ''}</div></div>
       </div>` +
       (latest ? `<h3 class="asec">最新发行</h3>
-        <button type="button" class="alb latest" data-gk="album" data-gid="${esc(latest.id)}">
+        <button type="button" class="alb latest" data-gk="${latest.gk}" data-gid="${esc(latest.id)}">
           <img src="${esc(latest.art)}" loading="lazy">
           <div><div class="t">${esc(latest.title)}</div>
           <div class="y">${esc(latest.year || '')}${latest.count ? ` · ${latest.count} 首` : ''}</div></div></button>` : '') +
       top +
-      `<h3 class="asec">专辑</h3><div id="albums">${j.albums.map(a => `
-        <button type="button" class="alb" data-gk="album" data-gid="${esc(a.id)}">
-          <img src="${esc(a.art)}" loading="lazy">
-          <div class="t">${esc(a.title)}</div>
-          <div class="y">${esc(a.year || '')}</div></button>`).join('')}</div>`;
+      secs.map(s => `<h3 class="asec">${secLabel[s.key] || s.key}</h3><div class="albums">${s.items.map(it => `
+        <button type="button" class="alb" data-gk="${gkOf(s.key)}" data-gid="${esc(it.id)}">
+          <img src="${esc(it.art)}" loading="lazy">
+          <div class="t">${esc(it.title)}</div>
+          <div class="y">${esc(it.year || '')}</div></button>`).join('')}</div>`).join('');
     if (j.tracks?.length) bindTrackUI(j);
   } else {
     c.innerHTML = html + actions;
   }
-  c.style.display = 'block';
   bindTrackUI(j);
 }
 

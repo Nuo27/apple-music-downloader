@@ -395,27 +395,33 @@ type AlbumBrief struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Year  string `json:"year"`
+	Date  string `json:"date,omitempty"` // 发行日 YYYY-MM-DD,分区排序用
 	Count int    `json:"count"`
 	Art   string `json:"art"`
 }
 
+type AlbumSection struct {
+	Key   string       `json:"key"` // full-albums singles live-albums compilations music-videos
+	Items []AlbumBrief `json:"items"`
+}
+
 type Analysis struct {
-	Type       string       `json:"type"` // song album playlist library-playlist mv station artist
-	Title      string       `json:"title"`
-	Artist     string       `json:"artist"`
-	ArtistID   string       `json:"artistId,omitempty"`
-	AlbumID    string       `json:"albumId,omitempty"`
-	AlbumName  string       `json:"albumName,omitempty"`
-	Art        string       `json:"art"`
-	Year       string       `json:"year"`
-	HiRes      bool         `json:"hiRes"`
-	MaxQuality string       `json:"maxQuality"`
-	Atmos      bool         `json:"atmos"`
-	Storefront string       `json:"storefront"`
-	URL        string       `json:"url"`
-	Note       string       `json:"note,omitempty"`
-	Tracks     []Track      `json:"tracks,omitempty"`
-	Albums     []AlbumBrief `json:"albums,omitempty"`
+	Type       string         `json:"type"` // song album playlist library-playlist mv station artist
+	Title      string         `json:"title"`
+	Artist     string         `json:"artist"`
+	ArtistID   string         `json:"artistId,omitempty"`
+	AlbumID    string         `json:"albumId,omitempty"`
+	AlbumName  string         `json:"albumName,omitempty"`
+	Art        string         `json:"art"`
+	Year       string         `json:"year"`
+	HiRes      bool           `json:"hiRes"`
+	MaxQuality string         `json:"maxQuality"`
+	Atmos      bool           `json:"atmos"`
+	Storefront string         `json:"storefront"`
+	URL        string         `json:"url"`
+	Note       string         `json:"note,omitempty"`
+	Tracks     []Track        `json:"tracks,omitempty"`
+	Sections   []AlbumSection `json:"sections,omitempty"`
 }
 
 func artURL(raw string, size int) string {
@@ -533,6 +539,24 @@ func parseURL(raw string) urlInfo {
 		}
 	}
 	return info
+}
+
+// 拉取歌手页视图(如 full-albums / singles / top-songs)并翻页取完;拉取失败返回已取部分
+func viewItems(api, artistID, view, tok, mut string) []any {
+	var out []any
+	for u := api + "/artists/" + artistID + "/view/" + view + "?limit=100"; u != ""; {
+		ts, err := apiGet(u, tok, mut)
+		if err != nil {
+			break
+		}
+		out = append(out, digSlice(ts, "data")...)
+		if n := js(dig(ts, "next")); n != "" {
+			u = "https://amp-api.music.apple.com" + n
+		} else {
+			u = ""
+		}
+	}
+	return out
 }
 
 func segsFirst(segs []string) string {
@@ -685,55 +709,52 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			URL: raw, MaxQuality: "AAC 直播流", Note: "电台下载需要 media-user-token,输出为 AAC"})
 
 	case "artist":
-		v, err := apiGet(api+"/artists/"+info.id+"?include=albums", tok, mut)
+		v, err := apiGet(api+"/artists/"+info.id, tok, mut)
 		if err != nil {
 			jsonErr(w, 502, err.Error())
 			return
 		}
-		var albums []AlbumBrief
-		// 专辑匹配键(发行日|曲目数):au/cn 专辑 ID 不通用,靠此键对齐名称
-		auKeys := map[string]string{} // album id -> key
-		dupKey := map[string]bool{}
-		for _, a := range digSlice(v, "data", 0, "relationships", "albums", "data") {
-			key := js(dig(a, "attributes", "releaseDate")) + "|" + strconv.Itoa(int(jf(dig(a, "attributes", "trackCount"))))
-			for _, ab := range albums {
-				if auKeys[ab.ID] == key {
-					dupKey[key] = true
+		// 分区:Apple 按发行类型分好的视图(专辑/单曲&EPs/现场/合辑/MV),每区按发行日从新到旧;
+		// 名称本地化的匹配键(发行日|曲目数)在构建时顺带记录,地区间专辑 ID 不通用
+		var sections []AlbumSection
+		keySeen := map[string]bool{}
+		keyDup := map[string]bool{}
+		for _, view := range []string{"full-albums", "singles", "live-albums", "compilations", "music-videos"} {
+			var items []AlbumBrief
+			for _, a := range viewItems(api, info.id, view, tok, mut) {
+				b := AlbumBrief{
+					ID: js(dig(a, "id")), Title: js(dig(a, "attributes", "name")),
+					Date:  js(dig(a, "attributes", "releaseDate")),
+					Year:  yearOf(js(dig(a, "attributes", "releaseDate"))),
+					Count: int(jf(dig(a, "attributes", "trackCount"))),
+					Art:   artURL(js(dig(a, "attributes", "artwork", "url")), 300),
 				}
+				if view != "music-videos" {
+					key := b.Date + "|" + strconv.Itoa(b.Count)
+					if keySeen[key] {
+						keyDup[key] = true
+					}
+					keySeen[key] = true
+				}
+				items = append(items, b)
 			}
-			auKeys[js(dig(a, "id"))] = key
-			albums = append(albums, AlbumBrief{
-				ID: js(dig(a, "id")), Title: js(dig(a, "attributes", "name")),
-				Year:  yearOf(js(dig(a, "attributes", "releaseDate"))),
-				Count: int(jf(dig(a, "attributes", "trackCount"))),
-				Art:   artURL(js(dig(a, "attributes", "artwork", "url")), 300),
-			})
+			sort.Slice(items, func(x, y int) bool { return items[x].Date > items[y].Date })
+			if len(items) > 0 {
+				sections = append(sections, AlbumSection{Key: view, Items: items})
+			}
 		}
-		// 热门歌曲 = 歌手全部歌曲按热门度排序,翻页取完;
-		// attributes 自带 albumName,无需再查专辑关系。拉取失败不影响专辑列表
+		// 热门歌曲 = 歌手全部歌曲按热门度排序;attributes 自带 albumName。拉取失败不影响分区
 		var tops []Track
-		nextURL := api + "/artists/" + info.id + "/view/top-songs?limit=100"
-		for nextURL != "" {
-			ts, err := apiGet(nextURL, tok, mut)
-			if err != nil {
-				break
-			}
-			for _, s := range digSlice(ts, "data") {
-				tops = append(tops, Track{
-					ID: js(dig(s, "id")), AlbumName: js(dig(s, "attributes", "albumName")),
-					ArtistID: info.id,
-					Title:    js(dig(s, "attributes", "name")), Artist: js(dig(s, "attributes", "artistName")),
-					DurMs: int(jf(dig(s, "attributes", "durationInMillis"))),
-					Qual:  traitLabel(digSlice(s, "attributes", "audioTraits")),
-					Art:   artURL(js(dig(s, "attributes", "artwork", "url")), 64),
-					ISRC:  js(dig(s, "attributes", "isrc")),
-				})
-			}
-			if n := js(dig(ts, "next")); n != "" {
-				nextURL = "https://amp-api.music.apple.com" + n
-			} else {
-				nextURL = ""
-			}
+		for _, s := range viewItems(api, info.id, "top-songs", tok, mut) {
+			tops = append(tops, Track{
+				ID: js(dig(s, "id")), AlbumName: js(dig(s, "attributes", "albumName")),
+				ArtistID: info.id,
+				Title:    js(dig(s, "attributes", "name")), Artist: js(dig(s, "attributes", "artistName")),
+				DurMs: int(jf(dig(s, "attributes", "durationInMillis"))),
+				Qual:  traitLabel(digSlice(s, "attributes", "audioTraits")),
+				Art:   artURL(js(dig(s, "attributes", "artwork", "url")), 64),
+				ISRC:  js(dig(s, "attributes", "isrc")),
+			})
 		}
 		title := js(dig(v, "data", 0, "attributes", "name"))
 		// 名称本地化:优先 名称优先地区目录(如 cn 中文歌名),按 ISRC/发行日匹配,
@@ -749,29 +770,25 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 					key := js(dig(a, "attributes", "releaseDate")) + "|" + strconv.Itoa(int(jf(dig(a, "attributes", "trackCount"))))
 					regAlb[key] = js(dig(a, "attributes", "name"))
 				}
-				for i := range albums {
-					key := auKeys[albums[i].ID]
-					if n, ok := regAlb[key]; ok && n != "" && !dupKey[key] {
-						albums[i].Title = n
+				// MV 名称不做地区本地化:跨地区无稳定匹配键,回退链接地区原名
+				for si := range sections {
+					if sections[si].Key == "music-videos" {
+						continue
+					}
+					for ii := range sections[si].Items {
+						it := &sections[si].Items[ii]
+						key := it.Date + "|" + strconv.Itoa(it.Count)
+						if n, ok := regAlb[key]; ok && n != "" && !keyDup[key] {
+							it.Title = n
+						}
 					}
 				}
 			}
 			// 曲名:另一地区 top-songs 按 ISRC 对齐
 			regNames := map[string][2]string{}
-			for u := regAPI + "/artists/" + info.id + "/view/top-songs?limit=100"; u != ""; {
-				ts, err := apiGet(u, tok, mut)
-				if err != nil {
-					break
-				}
-				for _, s := range digSlice(ts, "data") {
-					regNames[js(dig(s, "attributes", "isrc"))] = [2]string{
-						js(dig(s, "attributes", "name")), js(dig(s, "attributes", "albumName"))}
-				}
-				if n := js(dig(ts, "next")); n != "" {
-					u = "https://amp-api.music.apple.com" + n
-				} else {
-					u = ""
-				}
+			for _, s := range viewItems(regAPI, info.id, "top-songs", tok, mut) {
+				regNames[js(dig(s, "attributes", "isrc"))] = [2]string{
+					js(dig(s, "attributes", "name")), js(dig(s, "attributes", "albumName"))}
 			}
 			for i := range tops {
 				if n, ok := regNames[tops[i].ISRC]; ok && n[0] != "" {
@@ -784,7 +801,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, Analysis{Type: "artist", Title: title,
 			Art:        artURL(js(dig(v, "data", 0, "attributes", "artwork", "url")), 1200),
-			Storefront: info.storefront, URL: raw, Albums: albums, Tracks: tops})
+			Storefront: info.storefront, URL: raw, Sections: sections, Tracks: tops})
 	}
 }
 
