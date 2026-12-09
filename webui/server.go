@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -42,9 +43,18 @@ type config struct {
 	confirmExit                                  bool
 }
 
+// configState 是一次配置读取的不可变快照。保存配置时整体 Store 新快照,
+// 各 handler 无锁读取,避免热更新全局结构体的数据竞态(读侧拿副本,永远完整)。
+type configState struct {
+	cfg config
+	raw []byte
+}
+
+var state atomic.Pointer[configState]
+
+func stNow() configState { return *state.Load() }
+
 var (
-	cfg        config
-	cfgRaw     []byte
 	configPath string
 	amdlDir    string
 	amdlPath   string
@@ -157,7 +167,11 @@ func restoreJobs() {
 	if err := json.Unmarshal(b, &saved); err != nil {
 		return
 	}
+	// worker 已在跑:恢复期间统一持锁写共享 map,落盘后解锁再入队,
+	// 否则与 worker 的 saveJobsLocked 并发读写 jobs 会 fatal
+	var restore []*Job
 	n := 0
+	jobsMu.Lock()
 	for _, s := range saved {
 		if s.Status != "queued" && s.Status != "running" && s.Status != "rate_limited" {
 			continue
@@ -168,10 +182,14 @@ func restoreJobs() {
 		j := &Job{ID: s.ID, Title: s.Title, Mode: s.Mode, URLs: s.URLs, Status: "queued"}
 		jobs[j.ID] = j
 		jobOrder = append(jobOrder, j.ID)
-		jobQueue <- j
+		restore = append(restore, j)
 		n++
 	}
 	saveJobsLocked()
+	jobsMu.Unlock()
+	for _, j := range restore {
+		jobQueue <- j
+	}
 	if n > 0 {
 		log.Printf("已恢复 %d 个未完成任务", n)
 	}
@@ -284,8 +302,14 @@ func noWindow(c *exec.Cmd) *exec.Cmd {
 	return c
 }
 
+// 出站请求统一走带超时的 client:Apple API/CDN 挂住时 handler 不会永久阻塞
+var httpClient = &http.Client{Timeout: 30 * time.Second}
+
 func apiGet(url string, bearer, mut string) (any, error) {
-	req, _ := http.NewRequest("GET", url, nil)
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
 	for k, v := range apiHeaders {
 		req.Header.Set(k, v)
 	}
@@ -295,7 +319,7 @@ func apiGet(url string, bearer, mut string) (any, error) {
 	if mut != "" {
 		req.Header.Set("Media-User-Token", mut)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +346,7 @@ func getToken() (string, error) {
 	fetch := func(url string) (string, error) {
 		req, _ := http.NewRequest("GET", url, nil)
 		req.Header.Set("User-Agent", apiHeaders["User-Agent"])
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := httpClient.Do(req)
 		if err != nil {
 			return "", err
 		}
@@ -404,10 +428,10 @@ func artURL(raw string, size int) string {
 // 通过 wrapper 的 m3u8 探测真实可用最高规格
 func probeQuality(adamId string) (rate, bits int, atmos bool) {
 	rate, bits = 44100, 16
-	if adamId == "" || cfg.liteServer == "" {
+	if adamId == "" || stNow().cfg.liteServer == "" {
 		return
 	}
-	resp, err := http.Get(cfg.liteServer + "/m3u8?adamId=" + adamId)
+	resp, err := httpClient.Get(stNow().cfg.liteServer + "/m3u8?adamId=" + adamId)
 	if err != nil {
 		return
 	}
@@ -417,7 +441,7 @@ func probeQuality(adamId string) (rate, bits int, atmos bool) {
 	if m3u8URL == "" {
 		return
 	}
-	resp2, err := http.Get(m3u8URL)
+	resp2, err := httpClient.Get(m3u8URL)
 	if err != nil {
 		return
 	}
@@ -469,7 +493,7 @@ func parseURL(raw string) urlInfo {
 		return urlInfo{}
 	}
 	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
-	info := urlInfo{storefront: cfg.storefront}
+	info := urlInfo{storefront: stNow().cfg.storefront}
 	if len(segs) > 0 && len(segs[0]) == 2 {
 		info.storefront = segs[0]
 	}
@@ -531,7 +555,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	api := "https://amp-api.music.apple.com/v1/catalog/" + info.storefront
-	mut := cfg.mediaToken
+	mut := stNow().cfg.mediaToken
 
 	switch info.kind {
 	case "album", "song":
@@ -712,9 +736,9 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		title := js(dig(v, "data", 0, "attributes", "name"))
-		// 名称本地化:优先 cfg.webuiRegion 目录(如 cn 中文歌名),按 ISRC/发行日匹配,
+		// 名称本地化:优先 名称优先地区目录(如 cn 中文歌名),按 ISRC/发行日匹配,
 		// 无对应名称时回退链接地区原名;不影响曲目内容与下载地区
-		if reg := cfg.webuiRegion; reg != "" && reg != info.storefront {
+		if reg := stNow().cfg.webuiRegion; reg != "" && reg != info.storefront {
 			regAPI := "https://amp-api.music.apple.com/v1/catalog/" + reg
 			if av, err := apiGet(regAPI+"/artists/"+info.id+"?include=albums", tok, mut); err == nil {
 				if n := js(dig(av, "data", 0, "attributes", "name")); n != "" {
@@ -764,10 +788,10 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// 专辑页名称本地化:在 cfg.webuiRegion 目录里按 发行日|曲目数 找同一张专辑
+// 专辑页名称本地化:在 名称优先地区目录里按 发行日|曲目数 找同一张专辑
 // (地区间专辑 ID 不通用),再用 ISRC 对齐曲名;无匹配回退原名
 func locAlbumNames(a *Analysis, key, tok, mut string) {
-	reg := cfg.webuiRegion
+	reg := stNow().cfg.webuiRegion
 	if reg == "" || key == "" || a == nil || a.ArtistID == "" || a.AlbumID == "" {
 		return
 	}
@@ -840,12 +864,12 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	searchURL := "https://amp-api.music.apple.com/v1/catalog/" + cfg.storefront +
+	searchURL := "https://amp-api.music.apple.com/v1/catalog/" + stNow().cfg.storefront +
 		"/search?term=" + url.QueryEscape(term) + "&types=songs,albums,playlists,artists&limit=" + strconv.Itoa(limit)
-	if cfg.language != "" {
-		searchURL += "&l=" + url.QueryEscape(cfg.language)
+	if stNow().cfg.language != "" {
+		searchURL += "&l=" + url.QueryEscape(stNow().cfg.language)
 	}
-	v, err := apiGet(searchURL, tok, cfg.mediaToken)
+	v, err := apiGet(searchURL, tok, stNow().cfg.mediaToken)
 	if err != nil {
 		jsonErr(w, 502, err.Error())
 		return
@@ -1098,6 +1122,15 @@ var (
 )
 
 // 取消任务:排队中的直接标记,运行中的杀死 amdl 进程
+// killTree 终止 amdl 及其全部子进程(ffmpeg 等):JobObject 兜底只在 webui
+// 退出时生效,单任务取消若只杀主进程会遗留子进程继续解码写盘
+func killTree(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	noWindow(exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(cmd.Process.Pid))).Start()
+}
+
 func handleJobCancel(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID int `json:"id"`
@@ -1114,9 +1147,7 @@ func handleJobCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j.Status = "canceled"
-	if j.cmd != nil && j.cmd.Process != nil {
-		j.cmd.Process.Kill()
-	}
+	killTree(j.cmd)
 	saveJobsLocked()
 	jobsMu.Unlock()
 	writeJSON(w, map[string]string{"status": "canceled"})
@@ -1166,6 +1197,12 @@ func waitRetry(j *Job) {
 
 func runJob(j *Job) {
 	jobsMu.Lock()
+	// worker 的取消检查与本行状态改写之间有窗口,取消可能恰好插进来,
+	// 在锁内复查一次,避免被 running 覆盖
+	if j.Status == "canceled" {
+		jobsMu.Unlock()
+		return
+	}
 	j.Status = "running"
 	// 自动重跑同一任务前清掉上一轮的计数与结果
 	j.Error, j.Warn, j.RetryAt = "", 0, 0
@@ -1216,7 +1253,12 @@ func runJob(j *Job) {
 	}
 	jobsMu.Lock()
 	j.cmd = cmd
+	// 取消也可能落在 Start 与此处之间:补杀进程树,状态由收尾逻辑处理
+	canceledEarly := j.Status == "canceled"
 	jobsMu.Unlock()
+	if canceledEarly {
+		killTree(cmd)
+	}
 
 	fails := 0
 	errCount := 0
@@ -1256,7 +1298,9 @@ func runJob(j *Job) {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1024*1024), 1024*1024)
 	sc.Split(splitProgress)
+	scanDone := make(chan struct{})
 	go func() {
+		defer close(scanDone)
 		for sc.Scan() {
 			line := sc.Text()
 			if len(line) == 0 {
@@ -1322,6 +1366,10 @@ func runJob(j *Job) {
 			}
 		}
 	}()
+	// 等扫描协程读完管道再 Wait:Wait 会关闭读端,抢跑会丢掉末尾的
+	// Completed/Warnings/Errors 汇总行,把有失败的任务误判成 done;
+	// 顺带建立了 errCount/warnCount 的 happens-before
+	<-scanDone
 	err := cmd.Wait()
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
@@ -1494,11 +1542,11 @@ func handleBackendStop(w http.ResponseWriter, r *http.Request) {
 }
 
 func backendOnline() bool {
-	if cfg.liteServer == "" {
+	if stNow().cfg.liteServer == "" {
 		return false
 	}
 	client := http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(cfg.liteServer + "/status")
+	resp, err := client.Get(stNow().cfg.liteServer + "/status")
 	if err != nil {
 		return false
 	}
@@ -1509,9 +1557,9 @@ func backendOnline() bool {
 func handleStatus(w http.ResponseWriter, r *http.Request) {
 	on := false
 	regions := ""
-	if cfg.liteServer != "" {
+	if stNow().cfg.liteServer != "" {
 		client := http.Client{Timeout: 3 * time.Second}
-		if resp, err := client.Get(cfg.liteServer + "/status"); err == nil {
+		if resp, err := client.Get(stNow().cfg.liteServer + "/status"); err == nil {
 			b, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			if resp.StatusCode == 200 {
@@ -1533,7 +1581,7 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 // ---------- 配置 / 资料库 / 清除 / 重启 ----------
 
 func handleConfigGet(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"yaml": string(cfgRaw)})
+	writeJSON(w, map[string]string{"yaml": string(stNow().raw)})
 }
 
 func writeWebConfig(raw []byte) {
@@ -1647,7 +1695,7 @@ func setCfgMap(raw []byte, kv map[string]string) []byte {
 var reCfgValue = regexp.MustCompile(`^"[^"\r\n]*"$|^(true|false|-?\d+)$`)
 
 func handleConfigValuesGet(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"values": cfgMap(cfgRaw)})
+	writeJSON(w, map[string]any{"values": cfgMap(stNow().raw)})
 }
 
 func handleConfigValuesSet(w http.ResponseWriter, r *http.Request) {
@@ -1664,8 +1712,8 @@ func handleConfigValuesSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	os.WriteFile(configPath+".bak", cfgRaw, 0644)
-	out := setCfgMap(cfgRaw, req.Values)
+	os.WriteFile(configPath+".bak", stNow().raw, 0644)
+	out := setCfgMap(stNow().raw, req.Values)
 	if len(req.Values) != 0 {
 		keys := make([]string, 0)
 		for k := range req.Values {
@@ -1678,14 +1726,12 @@ func handleConfigValuesSet(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 500, "写入失败: "+err.Error())
 		return
 	}
-	cfgRaw = out
-	loadConfig()
-	writeWebConfig(cfgRaw)
+	loadConfig(out)
+	writeWebConfig(out)
 	writeJSON(w, map[string]string{"status": "saved"})
 }
 
 func handleRestart(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"status": "restarting"})
 	exe, _ := os.Executable()
 	// 新进程必须脱离本进程的 JobObject,否则本进程退出时内核会连带杀掉它
 	cmd := exec.Command(exe)
@@ -1693,12 +1739,18 @@ func handleRestart(w http.ResponseWriter, r *http.Request) {
 		CreationFlags: 0x01000000 /* CREATE_BREAKAWAY_FROM_JOB */ | 0x08000000, /* CREATE_NO_WINDOW */
 		HideWindow:    true,
 	}
-	cmd.Start()
-	go func() {
-		time.Sleep(400 * time.Millisecond)
-		listener.Close()
-		os.Exit(0)
-	}()
+	// 先确认新进程拉起成功再应答并退出;忽略 Start 错误会让旧进程照常退出,
+	// 服务彻底不可用。新进程的绑定循环会重试同一端口,前端无需换地址
+	if err := cmd.Start(); err != nil {
+		jsonErr(w, 500, "重启失败: "+err.Error())
+		return
+	}
+	writeJSON(w, map[string]string{"status": "restarting"})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	listener.Close()
+	os.Exit(0)
 }
 
 func stopWrapperProc() {
@@ -1716,7 +1768,7 @@ func handleShutdown(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	jobsMu.Unlock()
-	if len(active) > 0 && !cfg.confirmExit {
+	if len(active) > 0 && !stNow().cfg.confirmExit {
 		jsonErr(w, 409, "有下载任务进行中,完成后可关闭")
 		return
 	}
@@ -1765,10 +1817,10 @@ type LibRoot struct {
 
 func handleLibrary(w http.ResponseWriter, r *http.Request) {
 	dirs := []struct{ name, dir string }{
-		{"ALAC 无损", yamlStr(cfgRaw, "alac")},
-		{"Atmos 空间音频", yamlStr(cfgRaw, "atmos")},
-		{"AAC", yamlStr(cfgRaw, "aac")},
-		{"MV", yamlStr(cfgRaw, "mv")},
+		{"ALAC 无损", yamlStr(stNow().raw, "alac")},
+		{"Atmos 空间音频", yamlStr(stNow().raw, "atmos")},
+		{"AAC", yamlStr(stNow().raw, "aac")},
+		{"MV", yamlStr(stNow().raw, "mv")},
 	}
 	out := make([]LibRoot, 0, 4)
 	for _, d := range dirs {
@@ -1873,15 +1925,13 @@ func main() {
 	amdlPath = filepath.Join(amdlDir, "amdl.exe")
 
 	configPath = filepath.Join(amdlDir, "config.yaml")
-	var err error
-	if cfgRaw, err = os.ReadFile(configPath); err != nil {
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
 		log.Fatal("读取 config.yaml 失败: ", err)
 	}
-	if err = loadConfig(); err != nil {
-		log.Fatal(err)
-	}
+	loadConfig(raw)
 	webCfg = filepath.Join(amdlDir, "config.web.yaml")
-	writeWebConfig(cfgRaw)
+	writeWebConfig(raw)
 
 	initJobObject()
 	go worker()
@@ -1909,29 +1959,40 @@ func main() {
 	mux.HandleFunc("/api/shutdown", requirePOST(handleShutdown))
 	mux.HandleFunc("/api/library", handleLibrary)
 
-	// 从配置端口起最多试 6 个,够覆盖本机冲突场景
-	for i := 0; i < 6; i++ {
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.port+i))
-		if err == nil {
-			listener = ln
-			currentURL = fmt.Sprintf("http://127.0.0.1:%d", cfg.port+i)
-			log.Printf("amdl-web 已启动: %s (wrapper: %s)", currentURL, cfg.liteServer)
-			noWindow(exec.Command("cmd", "/c", "start", "", currentURL)).Start()
-			// 启动时接管后端:遗留/手动启动的一律重启为本进程管道下的实例
-			go func() {
-				time.Sleep(500 * time.Millisecond)
-				adoptBackend()
-			}()
-			go func() {
-				if err := http.Serve(ln, mux); err != nil {
-					log.Printf("http: %v", err)
-				}
-			}()
-			systray.Run(onTrayReady, onTrayExit)
-			return
+	// 先在配置端口上重试几轮:/api/restart 的旧进程要等响应送达后才释放端口,
+	// 新进程直接顺延 +1 会让前端停在旧端口上;仍被占用(如 8080 被别的程序
+	// 长期占用)再顺延最多 5 个
+	var ln net.Listener
+	for i := 0; i < 5; i++ {
+		if l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", stNow().cfg.port)); err == nil {
+			ln = l
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	for i := 1; ln == nil && i <= 5; i++ {
+		if l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", stNow().cfg.port+i)); err == nil {
+			ln = l
 		}
 	}
-	log.Fatalf("%d-%d 端口都被占用", cfg.port, cfg.port+5)
+	if ln == nil {
+		log.Fatalf("%d-%d 端口都被占用", stNow().cfg.port, stNow().cfg.port+5)
+	}
+	listener = ln
+	currentURL = fmt.Sprintf("http://127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
+	log.Printf("amdl-web 已启动: %s (wrapper: %s)", currentURL, stNow().cfg.liteServer)
+	noWindow(exec.Command("cmd", "/c", "start", "", currentURL)).Start()
+	// 启动时接管后端:遗留/手动启动的一律重启为本进程管道下的实例
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		adoptBackend()
+	}()
+	go func() {
+		if err := http.Serve(ln, mux); err != nil {
+			log.Printf("http: %v", err)
+		}
+	}()
+	systray.Run(onTrayReady, onTrayExit)
 }
 
 var currentURL string
@@ -1959,26 +2020,26 @@ func onTrayExit() {
 	stopWrapperProc()
 }
 
-func loadConfig() error {
-	cfg = config{
-		liteServer: yamlStr(cfgRaw, "lite-server"),
-		mediaToken: yamlStr(cfgRaw, "media-user-token"),
-		storefront: yamlStr(cfgRaw, "storefront"),
-		language:   yamlStr(cfgRaw, "language"),
+func loadConfig(raw []byte) {
+	c := config{
+		liteServer: yamlStr(raw, "lite-server"),
+		mediaToken: yamlStr(raw, "media-user-token"),
+		storefront: yamlStr(raw, "storefront"),
+		language:   yamlStr(raw, "language"),
 		port:       8080,
 	}
-	if cfg.liteServer == "" {
-		cfg.liteServer = "http://127.0.0.1:12340"
+	if c.liteServer == "" {
+		c.liteServer = "http://127.0.0.1:12340"
 	}
-	if cfg.storefront == "" {
-		cfg.storefront = "us"
+	if c.storefront == "" {
+		c.storefront = "us"
 	}
-	if p, err := strconv.Atoi(strings.TrimSpace(cfgMap(cfgRaw)["webui.port"])); err == nil && p > 0 && p < 65536 {
-		cfg.port = p
+	if p, err := strconv.Atoi(strings.TrimSpace(cfgMap(raw)["webui.port"])); err == nil && p > 0 && p < 65536 {
+		c.port = p
 	}
-	cfg.webuiRegion = strings.Trim(strings.TrimSpace(cfgMap(cfgRaw)["webui.region"]), `"`)
-	cfg.confirmExit = cfgMap(cfgRaw)["webui.confirm-exit"] != "false"
-	return nil
+	c.webuiRegion = strings.Trim(strings.TrimSpace(cfgMap(raw)["webui.region"]), `"`)
+	c.confirmExit = cfgMap(raw)["webui.confirm-exit"] != "false"
+	state.Store(&configState{cfg: c, raw: raw})
 }
 
 func yamlStr(b []byte, key string) string {

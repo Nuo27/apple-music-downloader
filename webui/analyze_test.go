@@ -8,13 +8,11 @@ import (
 )
 
 func TestAnalyzePlaylistAndQual(t *testing.T) {
-	var err error
-	if cfgRaw, err = os.ReadFile("../config.yaml"); err != nil {
+	raw, err := os.ReadFile("../config.yaml")
+	if err != nil {
 		t.Skip("需要本地 config.yaml 才能跑真实 API 验证")
 	}
-	if err = loadConfig(); err != nil {
-		t.Fatal(err)
-	}
+	loadConfig(raw)
 
 	analyze := func(url string) Analysis {
 		t.Helper()

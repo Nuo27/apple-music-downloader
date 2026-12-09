@@ -1238,7 +1238,8 @@ $('#cfgSave').onclick = async () => { if (await saveCfg()) $('#modal').close(); 
 $('#cfgRestartBtn').onclick = async () => {
   if (!await saveCfg()) return;
   $('#modal').close();
-  await fetch('/api/restart', { method: 'POST' }).catch(() => {});
+  const rr = await fetch('/api/restart', { method: 'POST' }).catch(() => null);
+  if (!rr || !rr.ok) { toast((await rr?.json().catch(() => ({})))?.error || '重启失败', true); return; }
   $('#stText').textContent = '重启中…';
   for (let i = 0; i < 15; i++) {
     await new Promise(res => setTimeout(res, 2000));
