@@ -24,9 +24,17 @@
 !/cmd/
 !/cmd/**
 
-# webui (web-ui branch)
+# webui (web-ui branch):只放行源码,运行时产物(web.log/jobs.json/config.*)一律忽略
 !/webui/
-!/webui/**
+!/webui/*.go
+!/webui/*.html
+!/webui/*.ico
+!/webui/go.mod
+!/webui/go.sum
 /webui/*.exe
 /webui/*.exe~
-/webui/web.log
+/webui/*.log
+/webui/jobs.json
+/webui/config.yaml
+/webui/config.yaml.bak
+/webui/config.web.yaml
