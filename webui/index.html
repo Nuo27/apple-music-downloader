@@ -306,7 +306,8 @@ header h1 span { color: var(--accent); }
 .lib-file span { font-variant-numeric: tabular-nums; }
 
 /* 弹窗(设置 / 后端 / 已下载 / 正在下载):原生 <dialog>,焦点圈定/还原/Esc/顶层渲染由浏览器负责 */
-dialog { border: none; padding: 0; background: none; color: var(--text); width: min(760px, 92vw); }
+dialog { border: none; padding: 0; background: none; color: var(--text); width: min(760px, 92vw);
+  margin: auto; /* 全局 *{margin:0} 会盖掉 UA 样式表 dialog 默认的 margin:auto 居中,必须显式恢复 */ }
 dialog::backdrop { background: rgba(0,0,0,.45); backdrop-filter: blur(8px);
   overflow: hidden; overscroll-behavior: contain; }
 dialog:modal { overscroll-behavior: contain; }
