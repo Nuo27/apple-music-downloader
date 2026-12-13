@@ -1,9 +1,54 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
+
+// 设置页选了保存根目录后 paths.* 是正斜杠绝对路径:根目录回显与已下载列表都要按绝对路径处理
+func TestSaveRootAbsolute(t *testing.T) {
+	raw := []byte("paths:\n  alac: \"AM-Lossless\" # 无损\n  atmos: \"AM-Atmos\"\n")
+	root := filepath.ToSlash(t.TempDir())
+	oldDir := amdlDir
+	amdlDir = t.TempDir() // 未选根目录时相对路径落在 amdl 目录下
+	defer func() { amdlDir = oldDir }()
+
+	if got := saveRoot(raw); got != filepath.ToSlash(amdlDir) {
+		t.Errorf("未选根目录 saveRoot = %q; want %q", got, amdlDir)
+	}
+	abs := setCfgMap(raw, map[string]string{
+		"paths.alac":  `"` + root + `/AM-Lossless"`,
+		"paths.atmos": `"` + root + `/AM-Atmos"`,
+	})
+	if got := saveRoot(abs); got != root {
+		t.Errorf("已选根目录 saveRoot = %q; want %q", got, root)
+	}
+
+	album := filepath.Join(root, "AM-Lossless", "歌手", "专辑")
+	if err := os.MkdirAll(album, 0755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(album, "01. 歌.flac"), []byte("x"), 0644)
+	state.Store(&configState{raw: abs})
+	rec := httptest.NewRecorder()
+	handleLibrary(rec, nil)
+	var libs []LibRoot
+	if err := json.Unmarshal(rec.Body.Bytes(), &libs); err != nil {
+		t.Fatalf("已下载列表解析失败: %v\n%s", err, rec.Body.String())
+	}
+	if len(libs) != 1 || len(libs[0].Albums) != 1 || libs[0].Albums[0].Dir != filepath.Join("歌手", "专辑") ||
+		len(libs[0].Albums[0].Files) != 1 {
+		t.Errorf("已下载列表 = %s; want 1 个根目录含 1 张专辑 1 个文件", rec.Body.String())
+	}
+	if !strings.Contains(string(abs), `alac: "`+root+`/AM-Lossless" # 无损`) {
+		t.Errorf("改写绝对路径后注释应保留:\n%s", abs)
+	}
+}
 
 func TestSearchScore(t *testing.T) {
 	cases := []struct {

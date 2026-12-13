@@ -5,6 +5,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -1595,6 +1597,84 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"wrapperOnline": on, "regions": regions})
 }
 
+// ---------- 系统文件夹选择框 ----------
+
+// 浏览器拿不到本机真实路径(File System Access API 只给句柄),而 amdl 需要目录路径,
+// 所以由本进程调 Windows 的 IFileOpenDialog 选文件夹。纯 syscall,不依赖 cgo。
+
+// comObj 是 COM 接口指针:首字段指向 vtable,方法函数按接口声明顺序排列。
+// 序号不得超出对象自身接口的 vtable 长度
+type comObj struct{ vtbl *[29]uintptr } // 29 = IFileOpenDialog 的方法总数
+
+// call 按 vtable 序号调用 COM 方法,返回 32 位 HRESULT
+func (o *comObj) call(idx int, args ...uintptr) uint32 {
+	r1, _, _ := syscall.SyscallN(o.vtbl[idx], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
+	return uint32(r1)
+}
+
+var (
+	procCoCreateInstance = windows.NewLazySystemDLL("ole32.dll").NewProc("CoCreateInstance")
+	procForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("GetForegroundWindow")
+	clsidFileOpenDialog  = windows.GUID{Data1: 0xDC1C5A9C, Data2: 0xE88A, Data3: 0x4DDE, Data4: [8]byte{0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7}}
+	iidFileOpenDialog    = windows.GUID{Data1: 0xD57C7288, Data2: 0xD4AD, Data3: 0x4768, Data4: [8]byte{0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60}}
+)
+
+// pickFolder 弹出系统文件夹选择框并返回所选目录;用户取消返回空串
+func pickFolder(title string) (string, error) {
+	// 对话框要求 STA 套间,且 COM 从初始化到释放必须固定在同一线程
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && err != syscall.Errno(windows.S_FALSE) {
+		return "", err
+	}
+	defer windows.CoUninitialize()
+
+	var dlg *comObj
+	hr, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidFileOpenDialog)), 0,
+		windows.CLSCTX_INPROC_SERVER, uintptr(unsafe.Pointer(&iidFileOpenDialog)), uintptr(unsafe.Pointer(&dlg)))
+	if hr != 0 {
+		return "", fmt.Errorf("CoCreateInstance: %#x", hr)
+	}
+	defer dlg.call(2) // Release
+
+	var opts uint32
+	dlg.call(10, uintptr(unsafe.Pointer(&opts)))                            // GetOptions
+	dlg.call(9, uintptr(opts|0x20))                                         // SetOptions(FOS_PICKFOLDERS)
+	dlg.call(17, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(title)))) // SetTitle
+
+	// 属主取当前前台窗口(即点了按钮的浏览器):对话框才会置顶,而不是压在页面后面
+	owner, _, _ := procForegroundWindow.Call()
+	if st := dlg.call(3, owner); st != 0 { // Show
+		if st == 0x800704C7 { // HRESULT_FROM_WIN32(ERROR_CANCELLED):用户取消
+			return "", nil
+		}
+		return "", fmt.Errorf("Show: %#x", st)
+	}
+
+	var item *comObj
+	if st := dlg.call(20, uintptr(unsafe.Pointer(&item))); st != 0 { // GetResult
+		return "", fmt.Errorf("GetResult: %#x", st)
+	}
+	defer item.call(2) // Release
+	var p *uint16
+	if st := item.call(5, 0x80058000, uintptr(unsafe.Pointer(&p))); st != 0 { // GetDisplayName(SIGDN_FILESYSPATH)
+		return "", errors.New("所选位置不是磁盘文件夹(不能选「此电脑」或库),请选择具体目录")
+	}
+	defer windows.CoTaskMemFree(unsafe.Pointer(p))
+	return windows.UTF16PtrToString(p), nil
+}
+
+// 设置页「保存根目录 → 选择」;取消返回空路径
+func handlePickFolder(w http.ResponseWriter, r *http.Request) {
+	path, err := pickFolder("选择保存根目录")
+	if err != nil {
+		jsonErr(w, 500, "打开文件夹选择框失败: "+err.Error())
+		return
+	}
+	// 统一正斜杠:config.yaml 双引号串里反斜杠是转义符,正斜杠原样存取
+	writeJSON(w, map[string]string{"path": filepath.ToSlash(path)})
+}
+
 // ---------- 配置 / 资料库 / 清除 / 重启 ----------
 
 func handleConfigGet(w http.ResponseWriter, r *http.Request) {
@@ -1711,8 +1791,21 @@ func setCfgMap(raw []byte, kv map[string]string) []byte {
 
 var reCfgValue = regexp.MustCompile(`^"[^"\r\n]*"$|^(true|false|-?\d+)$`)
 
+// dirAbs 把 paths.* 里的目录还原成实际位置:相对路径相对 amdl 所在目录
+func dirAbs(dir string) string {
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(amdlDir, dir)
+	}
+	return dir
+}
+
+// saveRoot 是当前的保存根目录,即各保存目录的上一级
+func saveRoot(raw []byte) string {
+	return filepath.ToSlash(filepath.Dir(dirAbs(yamlStr(raw, "alac"))))
+}
+
 func handleConfigValuesGet(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"values": cfgMap(stNow().raw)})
+	writeJSON(w, map[string]any{"values": cfgMap(stNow().raw), "root": saveRoot(stNow().raw)})
 }
 
 func handleConfigValuesSet(w http.ResponseWriter, r *http.Request) {
@@ -1844,7 +1937,7 @@ func handleLibrary(w http.ResponseWriter, r *http.Request) {
 		if d.dir == "" {
 			continue
 		}
-		root := filepath.Join(amdlDir, d.dir)
+		root := dirAbs(d.dir)
 		byDir := map[string]*LibAlbum{}
 		filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
 			if err != nil || e.IsDir() {
@@ -1972,6 +2065,7 @@ func main() {
 	mux.HandleFunc("/api/config", handleConfigGet)
 	mux.HandleFunc("/api/config/values", handleConfigValuesGet)
 	mux.HandleFunc("/api/config/values/save", requirePOST(handleConfigValuesSet))
+	mux.HandleFunc("/api/pick-folder", requirePOST(handlePickFolder))
 	mux.HandleFunc("/api/restart", requirePOST(handleRestart))
 	mux.HandleFunc("/api/shutdown", requirePOST(handleShutdown))
 	mux.HandleFunc("/api/library", handleLibrary)

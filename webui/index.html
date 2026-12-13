@@ -1155,6 +1155,8 @@ const SCHEMA = [
     { p: 'media.mv.max', l: 'MV 分辨率上限', t: 'sel', o: ['2160', '1080', '720'] },
   ]},
   { sec: '保存路径', items: [
+    // 根目录不是配置项:选完后由「选择」把下面四个目录改写到该位置,再随「保存」写入
+    { t: 'root', l: '保存根目录', d: '选择后以下四个目录整体改到该位置(保留文件夹名);已下载的文件不会搬移' },
     { p: 'paths.alac', l: '无损目录', t: 'text' },
     { p: 'paths.atmos', l: '空间音频目录', t: 'text' },
     { p: 'paths.aac', l: 'AAC 目录', t: 'text' },
@@ -1204,9 +1206,11 @@ const SCHEMA = [
     { p: 'convert.delete-bad-alac', l: '删除损坏 ALAC', t: 'bool' },
   ]},
 ];
-let cfgValues = {};
+let cfgValues = {}, cfgRoot = '';
 $('#cfgBtn').onclick = async () => {
-  cfgValues = (await (await fetch('/api/config/values')).json()).values || {};
+  const c = await (await fetch('/api/config/values')).json();
+  cfgValues = c.values || {};
+  cfgRoot = c.root || '';
   $('#setBody').innerHTML = SCHEMA.map(g => `
     <div class="set-sec">${g.sec}</div>` +
     g.items.map(it => {
@@ -1220,6 +1224,9 @@ $('#cfgBtn').onclick = async () => {
             return `<option value="${esc(ov)}" ${ov === v ? 'selected' : ''}>${esc(ol)}</option>`; }).join('') + '</select>';
       } else if (it.t === 'num') {
         ctl = `<input type="number" data-p="${it.p}" data-t="num" value="${esc(v)}">`;
+      } else if (it.t === 'root') {
+        ctl = `<div class="pw-wrap"><input type="text" id="saveRoot" value="${esc(cfgRoot)}" readonly aria-label="${esc(it.l)}">
+          <button type="button" class="pill-btn" id="pickRoot">选择…</button></div>`;
       } else {
         ctl = `<input type="${it.pw ? 'password' : 'text'}" data-p="${it.p}" data-t="text" value="${esc(v)}" ${it.ph ? `placeholder="${esc(it.ph)}"` : ''}>`;
         if (it.pw) ctl = `<div class="pw-wrap">${ctl}<button type="button" class="eye">👁</button></div>`;
@@ -1230,6 +1237,18 @@ $('#cfgBtn').onclick = async () => {
     const i = b.parentElement.querySelector('input');
     i.type = i.type === 'password' ? 'text' : 'password';
   });
+  // 选择保存根目录:调起系统文件夹选择框,四个保存目录改到所选位置下
+  $('#pickRoot').onclick = async () => {
+    const r = await fetch('/api/pick-folder', { method: 'POST' });
+    if (!r.ok) { toast((await r.json()).error || '打开文件夹选择框失败', true); return; }
+    const dir = (await r.json()).path;
+    if (!dir) return;
+    $('#saveRoot').value = dir;
+    for (const k of ['alac', 'atmos', 'aac', 'mv']) {
+      const el = $(`#setBody [data-p="paths.${k}"]`);
+      el.value = dir + '/' + el.value.split(/[\\/]/).filter(Boolean).pop();
+    }
+  };
   const d = $('#modal'); if (!d.open) d.showModal();
 };
 $('#cfgCancel').onclick = () => $('#modal').close();
